@@ -54,11 +54,10 @@ function App() {
               />
 
               {/* Posts */}
-              <Route path="my-posts" element={<PostList />} />
-              <Route path="my-posts/new-post" element={<AddPost />} />
-              <Route path="my-posts/:id" element={<DetailPost />} />
+              <Route path="posts" element={<PostList />} />
+              <Route path="posts/new-post" element={<AddPost />} />
               <Route path="posts/:id" element={<DetailPost />} />
-              <Route path="my-posts/update-post/:id" element={<UpdatePost />} />
+              <Route path="posts/update-post/:id" element={<UpdatePost />} />
             </Route>
           </Route>
 

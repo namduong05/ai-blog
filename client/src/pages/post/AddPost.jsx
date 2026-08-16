@@ -1,8 +1,24 @@
 import { useNavigate } from "react-router";
 import PostForm from "../../components/forms/PostForm";
+import { toast } from "sonner";
+import postStore from "../../store/postStore";
 
 const AddPost = () => {
   const navigate = useNavigate();
+
+  const createPost = postStore((state) => state.createPost);
+  const loading = postStore((state) => state.loading);
+
+  const handleSubmit = async (data) => {
+    try {
+      const response = await createPost(data);
+      toast.success("Đăng bài thành công!");
+      navigate("/posts");
+    } catch (err) {
+      toast.error("Có lỗi khi đăng bài!");
+    }
+  };
+
   return (
     <div className="w-full">
       <button
@@ -15,7 +31,11 @@ const AddPost = () => {
         <h1 className="text-3xl font-bold mb-4 text-center">
           Viết bài đăng mới
         </h1>
-        <PostForm formData={null} />
+        <PostForm
+          onSubmit={handleSubmit}
+          isSubmitting={loading}
+          buttonText="Tạo bài viết"
+        />
       </div>
     </div>
   );

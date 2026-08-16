@@ -38,7 +38,7 @@ const DetailPost = () => {
       try {
         const response = await deletePost(id);
         toast.success(response?.message || "Delete success!");
-        navigate("/my-posts");
+        navigate("/posts");
       } catch (err) {
         toast.error(error || "Delete failed!!!");
       }
@@ -58,7 +58,7 @@ const DetailPost = () => {
       {user._id === post.updatedBy?._id && (
         <>
           <button
-            onClick={() => navigate(`/my-posts/update-post/${post._id}`)}
+            onClick={() => navigate(`/posts/update-post/${post._id}`)}
             className="bg-gray-300 hover:bg-gray-400 rounded-xl p-2 mt-2 mr-2"
           >
             Cập nhật bài viết
@@ -74,17 +74,21 @@ const DetailPost = () => {
 
       <div className="w-3/4 mx-auto">
         <h2 className="text-3xl text-center font-bold">{post.title}</h2>
-        <p>
-          <strong>Mục: </strong> {post.category?.title}
-        </p>
-        <p>
-          <strong>Thời gian: </strong> {formatDateVN(post.createdAt)}
-        </p>
-        {user._id !== post.updatedBy?._id && (
+        <div className="mb-4">
           <p>
-            <strong>Tác giả:</strong> {post.updatedBy?.name}
+            <strong>Mục: </strong> {post.category?.title}
           </p>
-        )}
+          <p>
+            <strong>Thời gian: </strong> {formatDateVN(post.createdAt)}
+          </p>
+          {user._id !== post.updatedBy?._id && (
+            <p>
+              <strong>Tác giả:</strong> {post.updatedBy?.name}
+            </p>
+          )}
+        </div>
+
+        <hr />
 
         {post.file?.url && (
           <img

@@ -123,7 +123,7 @@ const PostList = () => {
           posts.map((post) => (
             <Link
               key={post?._id}
-              to={`/my-posts/${post?._id}`}
+              to={`/posts/${post?._id}`}
               className="border border-gray-400 rounded-xl p-3 hover:scale-105 ease-in transition-all"
             >
               <img

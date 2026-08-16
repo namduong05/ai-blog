@@ -23,7 +23,7 @@ const Header = () => {
             <NavLink className="px-4 py-1 rounded-xl" to="/">
               Trang chủ
             </NavLink>
-            <NavLink className="px-4 py-1 rounded-xl" to="/my-posts">
+            <NavLink className="px-4 py-1 rounded-xl" to="/posts">
               Bài viết của tôi
             </NavLink>
             {user.role === 1 && (

@@ -43,7 +43,7 @@ const HomePage = () => {
         console.log(response);
         setTotalPages(response.data.totalPages);
       } catch (err) {
-        toast.error(error || "Fetch posts failed!!!");
+        console.log(error || "Fetch posts failed!!!");
       }
     };
     fetchData();

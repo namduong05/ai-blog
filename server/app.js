@@ -26,6 +26,7 @@ app.use("/api/v1/auth", routes.authRoute);
 app.use("/api/v1/category", routes.categoryRoute);
 app.use("/api/v1/file", routes.fileRoute);
 app.use("/api/v1/post", routes.postRoute);
+app.use("/api/v1/ai", routes.aiRoute);
 
 //not found route
 app.use(notFound);
