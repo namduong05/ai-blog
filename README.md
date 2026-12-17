@@ -24,7 +24,7 @@
 ## Yêu cầu trước khi cài đặt
 
 - Node.js 22.12 trở lên
-- MongoDB (hoặc MongoDB Atlas)
+- MongoDB replica set (Docker Compose bên dưới, hoặc MongoDB Atlas)
 - Tài khoản Cloudinary để upload file
 - Khóa Google Gemini (GEMINI_API_KEY)
 
@@ -60,10 +60,12 @@ Sau khi chạy, frontend mặc định sẽ ở `http://localhost:5173` và back
 Sao chép `.env.example` thành `.env` ở thư mục gốc và thay mật khẩu mẫu bằng mật khẩu riêng. Sau đó chạy:
 
 ```bash
-docker compose up -d mongo
+docker compose up -d --wait mongo
 ```
 
-Trong `server/.env`, đặt `CONNECTION_STRING=mongodb://blog_admin:YOUR_PASSWORD@127.0.0.1:27017/blog?authSource=admin`. Đổi tên người dùng và mật khẩu theo `.env` ở thư mục gốc. Nếu có ký tự đặc biệt trong thông tin đăng nhập, mã hóa chúng theo cú pháp URL. Compose chỉ mở cổng MongoDB trên localhost và lưu dữ liệu trong volume `mongo-data`.
+Trong `server/.env`, đặt `CONNECTION_STRING=mongodb://blog_admin:YOUR_PASSWORD@127.0.0.1:27017/blog?authSource=admin&directConnection=true`. Đổi tên người dùng và mật khẩu theo `.env` ở thư mục gốc. Nếu có ký tự đặc biệt trong thông tin đăng nhập, mã hóa chúng theo cú pháp URL. Compose chỉ mở cổng MongoDB trên localhost và lưu dữ liệu trong volume `mongo-data`.
+
+Compose khởi tạo replica set một nút `blog-rs` để hỗ trợ transaction khi lưu bài và xóa tài nguyên. Nếu đang dùng volume MongoDB từ phiên bản cũ, hãy sao lưu trước, giữ nguyên volume và thông tin đăng nhập rồi chạy lại Compose. Không dùng `down --volumes` khi nâng cấp volume có dữ liệu. URI từ máy host dùng `directConnection=true`; ứng dụng chạy cùng mạng Docker có thể kết nối qua `mongo:27017`. Production cần replica set hoặc cluster có hỗ trợ transaction.
 
 Mỗi tài khoản có thể tạo tối đa 4 bài mỗi ngày theo giờ Việt Nam. Khi lần đầu yêu cầu dùng AI, tài khoản có ít nhất 50 bài viết hiện có sẽ tự mở khóa. Quyền này được lưu trên tài khoản và có hạn mức riêng là 4 lượt gọi AI mỗi ngày.
 
@@ -82,7 +84,7 @@ Trong môi trường phát triển, frontend gọi `/api/v1` qua proxy Vite tớ
 - Backend: xem [server/package.json](server/package.json)
   - `npm run dev` — chạy server với `node --watch index.js`
   - `npm start` — chạy backend khi triển khai.
-  - `npm test` — chạy kiểm thử. Đặt `BLOG_TEST_MONGODB_URI` để chạy thêm kiểm thử tích hợp; bộ test tự tạo và xóa một database tạm trên MongoDB được chỉ định.
+  - `npm test` — chạy kiểm thử. Đặt `BLOG_TEST_MONGODB_URI` để chạy thêm kiểm thử tích hợp; bộ test tự tạo và xóa một database tạm trên MongoDB replica set được chỉ định.
 
 ## REST API chính (đường dẫn cơ bản)
 

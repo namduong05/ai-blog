@@ -93,9 +93,10 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
     const file = await File.create({
       createdBy: new mongoose.Types.ObjectId(), imageId: "test", url: "https://example.test/image",
     });
-    const denied = response();
-    await deleteFile({ user: identity, validated: { body: { fileId: file.id } } }, denied, fail);
-    assert.equal(denied.statusCode, 403);
+    await assert.rejects(
+      deleteFile({ user: identity, validated: { body: { fileId: file.id } } }, response(), fail),
+      { status: 403 },
+    );
     assert.ok(await File.exists({ _id: file._id }));
 
     const code = "012345";
@@ -224,6 +225,123 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
       } finally {
         await new Promise((resolve) => server.close(resolve));
       }
+    });
+    await t.test("concurrent post saves and resource deletions leave valid references", async (race) => {
+      const { updatePost } = await import("../controllers/post.js");
+      const { deleteCategory } = await import("../controllers/category.js");
+      const { default: Category } = await import("../models/Category.js");
+      const { default: cloudinary } = await import("../config/cloudinary.js");
+      const actor = await User.create({ name: "Race test", email: "race@example.test", password: "seeded" });
+      const actorIdentity = { id: actor.id, role: 1 };
+      async function request(handler, body, params = {}) {
+        const res = response();
+        await handler({ user: actorIdentity, validated: { body, params } }, res, (error) => {
+          if (!error.status) throw error;
+          res.status(error.status).json({ message: error.message });
+        });
+        return res;
+      }
+      const makeImage = () => File.create({
+        imageId: randomUUID(), createdBy: actor.id, url: "https://example.test/test.png",
+      });
+
+      race.mock.method(cloudinary.uploader, "destroy", async () => ({ result: "ok" }));
+      for (const resource of ["file", "category"]) {
+        for (const mode of ["create", "update"]) {
+          const target = resource === "file" ? await makeImage() :
+            await Category.create({ title: randomUUID(), desc: "Fixture", updatedBy: actor.id });
+          const existing = mode === "update" ? await Post.create({ title: "Before", updatedBy: actor.id }) : null;
+          const body = { title: "Race " + mode, [resource]: target.id };
+          const save = mode === "create" ? request(addPost, body) : request(updatePost, body, { id: existing.id });
+          const remove = resource === "file" ? request(deleteFile, { fileId: target.id }) :
+            request(deleteCategory, {}, { id: target.id });
+          const [saved, deleted] = await Promise.all([save, remove]);
+          const available = await (resource === "file" ? File : Category).exists({ _id: target.id });
+          const linked = await Post.exists({ [resource]: target.id });
+          if (saved.statusCode < 300) {
+            assert.equal(deleted.statusCode, 409);
+            assert.ok(available && linked);
+          } else {
+            assert.equal(saved.statusCode, 400);
+            assert.equal(deleted.statusCode, 200);
+            assert.equal(available, null);
+            assert.equal(linked, null);
+          }
+        }
+      }
+
+      const heldImage = await makeImage();
+      const heldCategory = await Category.create({ title: randomUUID(), desc: "Held fixture", updatedBy: actor.id });
+      const savingStarted = Promise.withResolvers();
+      const allowSave = Promise.withResolvers();
+      const fileDeleteStarted = Promise.withResolvers();
+      const categoryDeleteStarted = Promise.withResolvers();
+      const savePost = Post.prototype.save;
+      const findFile = File.findById;
+      const removeCategory = Category.findByIdAndDelete;
+      const hold = race.mock.method(Post.prototype, "save", async function (...args) {
+        if (this.title === "Held post" && args[0]?.session) {
+          savingStarted.resolve();
+          await allowSave.promise;
+        }
+        return savePost.apply(this, args);
+      });
+      const trackFile = race.mock.method(File, "findById", function (...args) {
+        if (args[0] === heldImage.id) fileDeleteStarted.resolve();
+        return findFile.apply(this, args);
+      });
+      const trackCategory = race.mock.method(Category, "findByIdAndDelete", function (...args) {
+        if (args[0] === heldCategory.id) categoryDeleteStarted.resolve();
+        return removeCategory.apply(this, args);
+      });
+      const saving = request(addPost, { title: "Held post", file: heldImage.id, category: heldCategory.id });
+      const competingDeletes = [];
+      try {
+        await Promise.race([savingStarted.promise, saving.then(() => assert.fail("Post did not acquire its resource writes"))]);
+        competingDeletes.push(
+          request(deleteFile, { fileId: heldImage.id }),
+          request(deleteCategory, {}, { id: heldCategory.id }),
+        );
+        await Promise.race([
+          Promise.all([fileDeleteStarted.promise, categoryDeleteStarted.promise]),
+          Promise.race(competingDeletes).then(() => assert.fail("A deletion finished before both started")),
+        ]);
+        allowSave.resolve();
+        assert.equal((await saving).statusCode, 201);
+        assert.deepEqual((await Promise.all(competingDeletes)).map((res) => res.statusCode), [409, 409]);
+      } finally {
+        allowSave.resolve();
+        await Promise.allSettled([saving, ...competingDeletes]);
+        for (const tracked of [hold, trackFile, trackCategory]) tracked.mock.restore();
+      }
+
+      const target = await makeImage();
+      const removalStarted = Promise.withResolvers();
+      const finishRemoval = Promise.withResolvers();
+      cloudinary.uploader.destroy.mock.mockImplementation(async () => {
+        removalStarted.resolve();
+        return finishRemoval.promise;
+      });
+      const removing = request(deleteFile, { fileId: target.id });
+      // Fail quickly if Cloudinary is never called, without leaving a blocked deletion.
+      try {
+        await Promise.race([
+          removalStarted.promise,
+          removing.then(() => assert.fail("Did not reach Cloudinary")),
+        ]);
+        const saved = await request(addPost, { title: "Cannot link deleting image", file: target.id });
+        assert.equal(saved.statusCode, 400);
+        finishRemoval.resolve({ result: "upstream failure" });
+        assert.equal((await removing).statusCode, 502);
+      } finally {
+        finishRemoval.resolve({ result: "ok" });
+        await removing;
+      }
+      assert.equal((await File.findById(target.id).select("+deletionPending")).deletionPending, true);
+      assert.equal(await Post.exists({ file: target.id }), null);
+      cloudinary.uploader.destroy.mock.mockImplementation(async () => ({ result: "not found" }));
+      assert.equal((await request(deleteFile, { fileId: target.id })).statusCode, 200);
+      assert.equal(await File.exists({ _id: target.id }), null);
     });
   } finally {
     try {

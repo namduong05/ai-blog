@@ -1,4 +1,4 @@
-import File from "../models/File.js";
+import { referenceError, touchFile } from "../utils/references.js";
 import { createHmac } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { findSessionUser, readSessionToken } from "../utils/session.js";
@@ -286,63 +286,40 @@ const updateProfile = async (req, res, next) => {
     const { name: newName, email: newEmail, profilePic } = req.validated.body;
     const id = req.user.id;
 
-    // Find user by id
-    const user = await User.findById(id).select(
-      "-password -verificationCode -forgotPasswordCode",
-    );
-    if (!user) {
-      return res
-        .status(400)
-        .json({ code: 400, status: false, message: "Invalid user" });
-    }
+    const result = await User.db.transaction(async (session) => {
+      const user = await User.findById(id).select("name email profilePic role isVerified createdAt updatedAt").session(session);
+      if (!user) throw referenceError(400, "Invalid user");
+      const photoChanged = profilePic !== undefined && profilePic !== user.profilePic?.toString();
+      const emailChanged = newEmail !== user.email;
+      if (newName === user.name && !emailChanged && !photoChanged) return null;
 
-    if (profilePic && !await File.exists({ _id: profilePic, createdBy: id })) {
-      return res.status(400).json({ message: "Ảnh hồ sơ không hợp lệ." });
-    }
-
-    // Update user's name and email
-    if (
-      newName === user.name &&
-      newEmail === user.email &&
-      (profilePic === undefined || profilePic === user.profilePic?.toString())
-    ) {
-      return res.json({
-        code: 204,
-        status: true,
-        message: "No changes made to the profile",
-      });
-    }
-
-    // Check if email is being updated and if it already exists
-    const isEmailExists = await User.findOne({ email: newEmail });
-    if (isEmailExists && isEmailExists._id.toString() !== id) {
-      return res.status(400).json({
-        code: 400,
-        status: false,
-        message: "Email already exists",
-      });
-    }
-    user.name = newName;
-    if (profilePic !== undefined) user.profilePic = profilePic;
-
-    const emailChanged = newEmail !== user.email;
-    if (emailChanged) {
-      user.email = newEmail;
-      user.isVerified = false;
-      user.verifyChallenge = undefined;
-      user.resetChallenge = undefined;
-      user.$inc("sessionVersion", 1);
-    }
-
-    await user.save();
-    if (emailChanged) res.clearCookie("refreshToken", cookieOptions);
-    const publicUser = user.toObject();
-    delete publicUser.sessionVersion;
+      if (emailChanged && await User.exists({ email: newEmail, _id: { $ne: id } }).session(session)) {
+        throw referenceError(400, "Email already exists");
+      }
+      if (photoChanged) {
+        await touchFile(profilePic, id, session);
+        user.profilePic = profilePic;
+      }
+      user.name = newName;
+      if (emailChanged) {
+        user.email = newEmail;
+        user.isVerified = false;
+        user.verifyChallenge = undefined;
+        user.resetChallenge = undefined;
+        user.$inc("sessionVersion", 1);
+      }
+      await user.save({ session });
+      const publicUser = user.toObject();
+      delete publicUser.sessionVersion;
+      return { publicUser, emailChanged };
+    });
+    if (!result) return res.json({ code: 204, status: true, message: "No changes made to the profile" });
+    if (result.emailChanged) res.clearCookie("refreshToken", cookieOptions);
     res.json({
       code: 200,
       status: true,
       message: "Profile updated successfully",
-      data: { user: publicUser },
+      data: { user: result.publicUser },
     });
   } catch (error) {
     next(error);

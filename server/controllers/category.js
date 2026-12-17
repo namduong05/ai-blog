@@ -1,5 +1,6 @@
 import Post from "../models/Post.js";
 import { literalSearch } from "../utils/search.js";
+import { referenceError } from "../utils/references.js";
 import Category from "../models/Category.js";
 
 const addCategory = async (req, res, next) => {
@@ -70,10 +71,13 @@ const updateCategory = async (req, res, next) => {
 const deleteCategory = async (req, res, next) => {
   try {
     const { id } = req.validated.params;
-    if (await Post.exists({ category: id })) {
-      return res.status(409).json({ status: false, message: "Danh mục vẫn đang được bài viết sử dụng." });
-    }
-    const category = await Category.findByIdAndDelete(id);
+    const category = await Category.db.transaction(async (session) => {
+      const deleted = await Category.findByIdAndDelete(id, { session });
+      if (deleted && await Post.exists({ category: id }).session(session)) {
+        throw referenceError(409, "Danh mục vẫn đang được bài viết sử dụng.");
+      }
+      return deleted;
+    });
 
     if (!category) {
       return res.status(404).json({

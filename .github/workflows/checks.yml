@@ -10,16 +10,9 @@ permissions:
 jobs:
   checks:
     runs-on: ubuntu-latest
-    services:
-      mongo:
-        image: mongo:8.0
-        ports:
-          - 27017:27017
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'quit(db.adminCommand({ping:1}).ok ? 0 : 1)'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 15
+    env:
+      MONGO_USERNAME: blog_ci
+      MONGO_PASSWORD: disposable_ci_password
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -37,7 +30,10 @@ jobs:
         working-directory: client
       - run: npm ci
         working-directory: server
+      - run: docker compose -p blog-ci up -d --wait
       - run: npm test
         working-directory: server
         env:
-          BLOG_TEST_MONGODB_URI: mongodb://127.0.0.1:27017/
+          BLOG_TEST_MONGODB_URI: mongodb://blog_ci:disposable_ci_password@127.0.0.1:27017/?authSource=admin&directConnection=true
+      - if: always()
+        run: docker compose -p blog-ci down --volumes

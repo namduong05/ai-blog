@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 const categorySchema = new mongoose.Schema(
   {
+    referenceVersion: { type: Number, select: false },
     title: {
       type: String,
       required: true,

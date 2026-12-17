@@ -2,48 +2,23 @@ import { literalSearch } from "../utils/search.js";
 import { cleanPostHtml } from "../utils/cleanPostHtml.js";
 import { reserveDailySlot, releaseDailySlot } from "../utils/dailyQuota.js";
 import Post from "../models/Post.js";
-import File from "../models/File.js";
-import Category from "../models/Category.js";
+import { referenceError, touchPostReferences } from "../utils/references.js";
 
 const addPost = async (req, res, next) => {
   try {
     const { title, desc, file, category } = req.validated.body;
     const userId = req.user.id;
 
-    if (file) {
-      const existFile = await File.findOne({ _id: file, createdBy: userId });
-      if (!existFile) {
-        return res.status(400).json({
-          code: 400,
-          status: false,
-          message: "File not found",
-        });
-      }
-    }
-
-    if (category) {
-      const existCategory = await Category.findById(category);
-      if (!existCategory) {
-        return res.status(400).json({
-          code: 400,
-          status: false,
-          message: "Category not found",
-        });
-      }
-    }
-
-    const newPost = new Post({
-      title,
-      desc: desc === undefined ? undefined : cleanPostHtml(desc),
-      file,
-      category,
-      updatedBy: userId,
-    });
-
+    const cleanDesc = desc === undefined ? undefined : cleanPostHtml(desc);
     const day = await reserveDailySlot(userId, "postQuota", 4);
     if (!day) return res.status(429).json({ message: "Mỗi ngày bạn chỉ có thể tạo 4 bài viết." });
+    let newPost;
     try {
-      await newPost.save();
+      newPost = await Post.db.transaction(async (session) => {
+        await touchPostReferences(file, category, userId, session);
+        const post = new Post({ title, desc: cleanDesc, file, category, updatedBy: userId });
+        return post.save({ session });
+      });
     } catch (error) {
       await releaseDailySlot(userId, "postQuota", day);
       throw error;
@@ -66,50 +41,18 @@ const updatePost = async (req, res, next) => {
     const { title, desc, file, category } = req.validated.body;
     const userId = req.user.id;
 
-    if (file) {
-      const existFile = await File.findOne({ _id: file, createdBy: userId });
-      if (!existFile) {
-        return res.status(400).json({
-          code: 400,
-          status: false,
-          message: "File not found",
-        });
-      }
-    }
-
-    if (category) {
-      const existCategory = await Category.findById(category);
-      if (!existCategory) {
-        return res.status(400).json({
-          code: 400,
-          status: false,
-          message: "Category not found",
-        });
-      }
-    }
-
-    const updatedPost = await Post.findById(id);
-    if (!updatedPost) {
-      return res.status(400).json({
-        code: 400,
-        status: false,
-        message: "Post not found",
-      });
-    }
-
-    if (userId !== updatedPost.updatedBy.toString()) {
-      return res.status(403).json({
-        code: 403,
-        status: false,
-        message: "Permission denied!",
-      });
-    }
-
-    updatedPost.title = title ? title : updatedPost.title;
-    updatedPost.desc = desc !== undefined ? cleanPostHtml(desc) : updatedPost.desc;
-    updatedPost.file = file ? file : updatedPost.file;
-    updatedPost.category = category ? category : updatedPost.category;
-    await updatedPost.save();
+    const cleanDesc = desc === undefined ? undefined : cleanPostHtml(desc);
+    const updatedPost = await Post.db.transaction(async (session) => {
+      const post = await Post.findById(id).session(session);
+      if (!post) throw referenceError(400, "Post not found");
+      if (userId !== post.updatedBy?.toString()) throw referenceError(403, "Permission denied!");
+      await touchPostReferences(file, category, userId, session);
+      if (title) post.title = title;
+      if (cleanDesc !== undefined) post.desc = cleanDesc;
+      if (file) post.file = file;
+      if (category) post.category = category;
+      return post.save({ session });
+    });
 
     res.status(200).json({
       code: 200,
