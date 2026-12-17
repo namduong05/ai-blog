@@ -1,0 +1,353 @@
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import mongoose from "mongoose";
+import nodemailer from "nodemailer";
+import { cleanPostHtml } from "../utils/cleanPostHtml.js";
+import { loadRuntimeConfig, validateRequiredEnv } from "../config/runtime.js";
+
+test("post HTML preserves paragraphs and filters unsafe HTML", () => {
+  assert.equal(cleanPostHtml('<p onclick="bad()">Hi</p><script>bad()</script>'), "<p>Hi</p>");
+  assert.equal(cleanPostHtml('<a href="javascript:bad()">link</a>'), "<a>link</a>");
+});
+
+test("deployment configuration rejects invalid origins, ports and shared secrets", () => {
+  assert.deepEqual(loadRuntimeConfig({
+    NODE_ENV: "production", PORT: "8080", CLIENT_ORIGINS: "https://blog.example.test", TRUST_PROXY_HOPS: "1",
+  }), { port: 8080, origins: ["https://blog.example.test"], proxyHops: 1 });
+  assert.throws(() => loadRuntimeConfig({ CLIENT_ORIGINS: "https://blog.example.test/path" }), /CLIENT_ORIGINS/);
+  assert.throws(() => loadRuntimeConfig({ PORT: "65536" }), /PORT/);
+  assert.throws(() => validateRequiredEnv({ CONNECTION_STRING: "mongodb://localhost", JWT_ACCESS_TOKEN: "same", JWT_REFRESH_TOKEN: "same" }), /different/);
+});
+
+function response() {
+  return {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+    clearCookie() {},
+  };
+}
+
+const db = process.env.BLOG_TEST_MONGODB_URI;
+test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db }, async (t) => {
+  process.env.GEMINI_API_KEY ||= "test-no-network";
+  process.env.JWT_REFRESH_TOKEN = randomUUID();
+  process.env.JWT_ACCESS_TOKEN = randomUUID();
+  const { default: User } = await import("../models/User.js");
+  const { default: Post } = await import("../models/Post.js");
+  const { default: File } = await import("../models/File.js");
+  const { addPost } = await import("../controllers/post.js");
+  const { deleteFile } = await import("../controllers/file.js");
+  const { forgotPassword, resetPassword } = await import("../controllers/auth.js");
+  const { isAuth } = await import("../middlewares/auth.js");
+  const { generateAccessToken, generateRefreshToken } = await import("../utils/jwt.js");
+  const { createContentByAI, aiContentHandler } = await import("../controllers/ai.js");
+  const { reserveDailySlot } = await import("../utils/dailyQuota.js");
+  await mongoose.connect(db, { dbName: "blog_test_" + randomUUID(), serverSelectionTimeoutMS: 5000 });
+  const fail = (error) => { throw error; };
+  try {
+    const user = await User.create({ name: "Test", email: "test@example.test", password: "seeded" });
+    const identity = { id: String(user._id), role: 2 };
+    const results = await Promise.all(Array.from({ length: 8 }, async () => {
+      const res = response();
+      await addPost({ user: identity, validated: { body: { title: "Test" } } }, res, fail);
+      return res.statusCode;
+    }));
+    assert.equal(results.filter((code) => code === 201).length, 4);
+    assert.equal(results.filter((code) => code === 429).length, 4);
+    await Post.deleteOne({ updatedBy: user._id });
+    const quotaRes = response();
+    await addPost({ user: identity, validated: { body: { title: "Test" } } }, quotaRes, fail);
+    assert.equal(quotaRes.statusCode, 429);
+
+    const aiRequest = { user: identity, validated: { body: { topic: "Kiểm thử" } } };
+    const locked = response();
+    await createContentByAI(aiRequest, locked);
+    assert.equal(locked.statusCode, 403);
+    await Post.insertMany(Array.from({ length: 47 }, () => ({ title: "Seed", updatedBy: user._id })));
+    for (let i = 0; i < 4; i++) assert.ok(await reserveDailySlot(user._id, "aiQuota", 4));
+    const limited = response();
+    await createContentByAI(aiRequest, limited);
+    assert.equal(limited.statusCode, 429);
+    assert.ok(await User.exists({ _id: user._id, aiUnlocked: true }));
+
+    await t.test("failed and empty AI responses release only their reserved slot", async () => {
+      await User.updateOne({ _id: user._id }, { $unset: { aiQuota: 1 } });
+      const success = aiContentHandler(async () => "<p>Draft</p>");
+      const upstreamFailure = aiContentHandler(async () => {
+        throw Object.assign(new Error("Service unavailable"), { status: 503 });
+      });
+      const empty = aiContentHandler(async () => "<p>&nbsp;</p>");
+      await success(aiRequest, response());
+      const unavailable = response();
+      const noContent = response();
+      await Promise.all([upstreamFailure(aiRequest, unavailable), empty(aiRequest, noContent)]);
+      assert.equal(unavailable.statusCode, 503);
+      assert.equal(noContent.statusCode, 502);
+      assert.equal((await User.findById(user.id)).aiQuota.count, 1);
+    });
+
+    const file = await File.create({
+      createdBy: new mongoose.Types.ObjectId(), imageId: "test", url: "https://example.test/image",
+    });
+    await assert.rejects(
+      deleteFile({ user: identity, validated: { body: { fileId: file.id } } }, response(), fail),
+      { status: 403 },
+    );
+    assert.ok(await File.exists({ _id: file._id }));
+
+    const code = "012345";
+    const hash = createHmac("sha256", process.env.JWT_REFRESH_TOKEN)
+      .update(JSON.stringify([user.email, "resetChallenge", code])).digest("hex");
+    await User.updateOne({ _id: user._id }, {
+      $set: { resetChallenge: { hash, sentAt: new Date(), expiresAt: new Date(Date.now() + 60_000), attempts: 0 } },
+    });
+    const token = generateAccessToken({ id: user.id, version: 0 });
+    const resetRequest = { validated: { body: { email: user.email, code, newPassword: "New-password-123" } } };
+    const resetResults = await Promise.all([response(), response()].map(async (res) => {
+      await resetPassword(resetRequest, res, fail);
+      return res.statusCode;
+    }));
+    assert.deepEqual(resetResults.sort(), [200, 400]);
+    const revoked = response();
+    await isAuth({ headers: { authorization: "Bearer " + token } }, revoked, () => assert.fail("Old token worked"));
+    assert.equal(revoked.statusCode, 401);
+
+    let attempts = 0;
+    t.mock.method(nodemailer, "createTransport", () => ({
+      async sendMail() {
+        attempts++;
+        throw Object.assign(new Error("SMTP test rejection"), { code: "EAUTH", responseCode: 535 });
+      },
+    }));
+    const issueRequest = { validated: { body: { email: user.email } } };
+    for (let i = 0; i < 2; i++) {
+      const reply = response();
+      await forgotPassword(issueRequest, reply, fail);
+      assert.equal(reply.statusCode, 200);
+      for (let wait = 0; wait < 40; wait++) {
+        if (!await User.exists({ _id: user._id, resetChallenge: { $exists: true } })) break;
+        await delay(25);
+      }
+      assert.equal(await User.exists({ _id: user._id, resetChallenge: { $exists: true } }), null);
+    }
+    assert.equal(attempts, 2, "SMTP rejection should allow a fresh request");
+
+    await t.test("HTTP validation, upload limits, session errors and readiness", async (httpTest) => {
+      const { createApp } = await import("../app.js");
+      const { default: Category } = await import("../models/Category.js");
+      const origin = "https://blog.example.test";
+      const server = createApp({ origins: [origin] }).listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const base = "http://127.0.0.1:" + server.address().port;
+      const account = await User.findById(user._id).select("+sessionVersion");
+      const headers = { Authorization: "Bearer " + generateAccessToken({ id: user.id, version: account.sessionVersion }) };
+      const now = new Date();
+      const category = await Category.create({ title: "Literal [test]", desc: "Catalog", updatedBy: user.id });
+      const seeded = await Post.insertMany([
+        { title: "Literal [test] first", category: category.id, updatedBy: user.id, updatedAt: now },
+        { title: "Literal [test] second", category: category.id, updatedBy: user.id, updatedAt: now },
+        { title: "Literal test other", category: category.id, updatedBy: user.id, updatedAt: now },
+      ]);
+      try {
+        const health = await fetch(base + "/healthz", { headers: { Origin: origin } });
+        assert.equal(health.status, 200);
+        assert.equal(health.headers.get("access-control-allow-origin"), origin);
+        const disallowed = await fetch(base + "/healthz", { headers: { Origin: "https://other.example.test" } });
+        assert.equal(disallowed.headers.get("access-control-allow-origin"), null);
+
+        for (const query of ["size=51", "page=0", "page=1&page=2", "category=bad-id", "q=" + "a".repeat(101)]) {
+          assert.equal((await fetch(base + "/api/v1/post?" + query, { headers })).status, 400);
+        }
+        const path = base + "/api/v1/post/my-posts?q=%5Btest%5D&size=1&category=" + category.id;
+        const first = (await (await fetch(path, { headers })).json()).data;
+        const second = (await (await fetch(path + "&page=2", { headers })).json()).data;
+        assert.equal(first.totalDocs, 2);
+        assert.equal(first.totalPages, 2);
+        assert.equal(first.posts[0]._id, seeded[1].id);
+        assert.equal(second.posts[0]._id, seeded[0].id);
+        assert.equal("desc" in first.posts[0], false);
+        const categories = (await (await fetch(base + "/api/v1/category?q=%5B", { headers })).json()).data;
+        assert.equal(categories.totalDocs, 1);
+        const missing = await fetch(base + "/api/v1/post/" + new mongoose.Types.ObjectId(), { headers });
+        assert.equal(missing.status, 404);
+        const wrongId = await fetch(base + "/api/v1/post/invalid", { headers });
+        assert.equal(wrongId.status, 400);
+
+        const upload = (blob, filename) => {
+          const form = new FormData();
+          form.append("image", blob, filename);
+          return fetch(base + "/api/v1/file/upload", { method: "POST", headers, body: form });
+        };
+        const fakePng = await upload(new Blob(["plain text"], { type: "image/png" }), "wrong.png");
+        assert.equal(fakePng.status, 415);
+        const oversized = await upload(new Blob([Buffer.alloc(5 * 1024 * 1024 + 1)], { type: "image/png" }), "large.png");
+        assert.equal(oversized.status, 413);
+
+        const payload = { id: user.id, version: account.sessionVersion };
+        const refreshHeaders = { Cookie: "refreshToken=" + generateRefreshToken(payload) };
+        const lookup = httpTest.mock.method(User, "findById", () => ({
+          async select() { throw new Error("MongoDB temporarily unavailable"); },
+        }));
+        try {
+          const stopped = await fetch(base + "/api/v1/post", { headers });
+          assert.equal(stopped.status, 503);
+          const refreshDown = await fetch(base + "/api/v1/auth/refresh", { method: "POST", headers: refreshHeaders });
+          assert.equal(refreshDown.status, 503);
+          assert.equal(refreshDown.headers.get("set-cookie"), null);
+          const invalid = await fetch(base + "/api/v1/post", { headers: { Authorization: "Bearer invalid" } });
+          assert.equal(invalid.status, 401);
+        } finally {
+          lookup.mock.restore();
+        }
+        const recovered = await fetch(base + "/api/v1/auth/refresh", { method: "POST", headers: refreshHeaders });
+        assert.equal(recovered.status, 200);
+
+        await User.updateOne({ _id: user._id }, { $set: { role: 1 } });
+        const deleteUsedCategory = await fetch(base + "/api/v1/category/" + category.id, { method: "DELETE", headers });
+        assert.equal(deleteUsedCategory.status, 409);
+        assert.ok(await Category.exists({ _id: category.id }));
+
+        const profileChange = await fetch(base + "/api/v1/auth/update-profile", {
+          method: "PUT",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Updated test", email: "updated@example.test" }),
+        });
+        assert.equal(profileChange.status, 200);
+        const profile = (await profileChange.json()).data.user;
+        assert.equal(profile.email, "updated@example.test");
+        assert.equal(profile.isVerified, false);
+        assert.equal("sessionVersion" in profile, false);
+        assert.equal((await fetch(base + "/api/v1/post", { headers })).status, 401);
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    });
+    await t.test("concurrent post saves and resource deletions leave valid references", async (race) => {
+      const { updatePost } = await import("../controllers/post.js");
+      const { deleteCategory } = await import("../controllers/category.js");
+      const { default: Category } = await import("../models/Category.js");
+      const { default: cloudinary } = await import("../config/cloudinary.js");
+      const actor = await User.create({ name: "Race test", email: "race@example.test", password: "seeded" });
+      const actorIdentity = { id: actor.id, role: 1 };
+      async function request(handler, body, params = {}) {
+        const res = response();
+        await handler({ user: actorIdentity, validated: { body, params } }, res, (error) => {
+          if (!error.status) throw error;
+          res.status(error.status).json({ message: error.message });
+        });
+        return res;
+      }
+      const makeImage = () => File.create({
+        imageId: randomUUID(), createdBy: actor.id, url: "https://example.test/test.png",
+      });
+
+      race.mock.method(cloudinary.uploader, "destroy", async () => ({ result: "ok" }));
+      for (const resource of ["file", "category"]) {
+        for (const mode of ["create", "update"]) {
+          const target = resource === "file" ? await makeImage() :
+            await Category.create({ title: randomUUID(), desc: "Fixture", updatedBy: actor.id });
+          const existing = mode === "update" ? await Post.create({ title: "Before", updatedBy: actor.id }) : null;
+          const body = { title: "Race " + mode, [resource]: target.id };
+          const save = mode === "create" ? request(addPost, body) : request(updatePost, body, { id: existing.id });
+          const remove = resource === "file" ? request(deleteFile, { fileId: target.id }) :
+            request(deleteCategory, {}, { id: target.id });
+          const [saved, deleted] = await Promise.all([save, remove]);
+          const available = await (resource === "file" ? File : Category).exists({ _id: target.id });
+          const linked = await Post.exists({ [resource]: target.id });
+          if (saved.statusCode < 300) {
+            assert.equal(deleted.statusCode, 409);
+            assert.ok(available && linked);
+          } else {
+            assert.equal(saved.statusCode, 400);
+            assert.equal(deleted.statusCode, 200);
+            assert.equal(available, null);
+            assert.equal(linked, null);
+          }
+        }
+      }
+
+      const heldImage = await makeImage();
+      const heldCategory = await Category.create({ title: randomUUID(), desc: "Held fixture", updatedBy: actor.id });
+      const savingStarted = Promise.withResolvers();
+      const allowSave = Promise.withResolvers();
+      const fileDeleteStarted = Promise.withResolvers();
+      const categoryDeleteStarted = Promise.withResolvers();
+      const savePost = Post.prototype.save;
+      const findFile = File.findById;
+      const removeCategory = Category.findByIdAndDelete;
+      const hold = race.mock.method(Post.prototype, "save", async function (...args) {
+        if (this.title === "Held post" && args[0]?.session) {
+          savingStarted.resolve();
+          await allowSave.promise;
+        }
+        return savePost.apply(this, args);
+      });
+      const trackFile = race.mock.method(File, "findById", function (...args) {
+        if (args[0] === heldImage.id) fileDeleteStarted.resolve();
+        return findFile.apply(this, args);
+      });
+      const trackCategory = race.mock.method(Category, "findByIdAndDelete", function (...args) {
+        if (args[0] === heldCategory.id) categoryDeleteStarted.resolve();
+        return removeCategory.apply(this, args);
+      });
+      const saving = request(addPost, { title: "Held post", file: heldImage.id, category: heldCategory.id });
+      const competingDeletes = [];
+      try {
+        await Promise.race([savingStarted.promise, saving.then(() => assert.fail("Post did not acquire its resource writes"))]);
+        competingDeletes.push(
+          request(deleteFile, { fileId: heldImage.id }),
+          request(deleteCategory, {}, { id: heldCategory.id }),
+        );
+        await Promise.race([
+          Promise.all([fileDeleteStarted.promise, categoryDeleteStarted.promise]),
+          Promise.race(competingDeletes).then(() => assert.fail("A deletion finished before both started")),
+        ]);
+        allowSave.resolve();
+        assert.equal((await saving).statusCode, 201);
+        assert.deepEqual((await Promise.all(competingDeletes)).map((res) => res.statusCode), [409, 409]);
+      } finally {
+        allowSave.resolve();
+        await Promise.allSettled([saving, ...competingDeletes]);
+        for (const tracked of [hold, trackFile, trackCategory]) tracked.mock.restore();
+      }
+
+      const target = await makeImage();
+      const removalStarted = Promise.withResolvers();
+      const finishRemoval = Promise.withResolvers();
+      cloudinary.uploader.destroy.mock.mockImplementation(async () => {
+        removalStarted.resolve();
+        return finishRemoval.promise;
+      });
+      const removing = request(deleteFile, { fileId: target.id });
+      // Fail quickly if Cloudinary is never called, without leaving a blocked deletion.
+      try {
+        await Promise.race([
+          removalStarted.promise,
+          removing.then(() => assert.fail("Did not reach Cloudinary")),
+        ]);
+        const saved = await request(addPost, { title: "Cannot link deleting image", file: target.id });
+        assert.equal(saved.statusCode, 400);
+        finishRemoval.resolve({ result: "upstream failure" });
+        assert.equal((await removing).statusCode, 502);
+      } finally {
+        finishRemoval.resolve({ result: "ok" });
+        await removing;
+      }
+      assert.equal((await File.findById(target.id).select("+deletionPending")).deletionPending, true);
+      assert.equal(await Post.exists({ file: target.id }), null);
+      cloudinary.uploader.destroy.mock.mockImplementation(async () => ({ result: "not found" }));
+      assert.equal((await request(deleteFile, { fileId: target.id })).statusCode, 200);
+      assert.equal(await File.exists({ _id: target.id }), null);
+    });
+  } finally {
+    try {
+      await mongoose.connection.dropDatabase();
+    } finally {
+      await mongoose.disconnect();
+    }
+  }
+});

@@ -1,6 +1,6 @@
-import jwt from "jsonwebtoken";
+import { findSessionUser, readSessionToken } from "../utils/session.js";
 
-const isAuth = (req, res, next) => {
+const isAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     return res.status(401).json({
@@ -10,21 +10,24 @@ const isAuth = (req, res, next) => {
     });
   }
   const token = authHeader.substring(7);
+  const decoded = readSessionToken(token, process.env.JWT_ACCESS_TOKEN);
+  if (!decoded) {
+    return res.status(401).json({ code: 401, status: false, message: "Invalid token" });
+  }
   try {
-    const decoded = jwt.verify(token, process.env.JWT_ACCESS_TOKEN);
+    const user = await findSessionUser(decoded, "role +sessionVersion");
+    if (!user) {
+      return res.status(401).json({ message: "Phiên đã hết hiệu lực." });
+    }
     req.user = {
       id: decoded.id,
       name: decoded.name,
       email: decoded.email,
-      role: decoded.role,
+      role: user.role,
     };
     next();
   } catch (error) {
-    return res.status(401).json({
-      code: 401,
-      status: false,
-      message: "Invalid token",
-    });
+    next(error);
   }
 };
 
@@ -32,7 +35,7 @@ const isAdmin = (req, res, next) => {
   try {
     const role = req.user.role;
 
-    if (role === 2) {
+    if (role !== 1) {
       return res
         .status(403)
         .json({ code: 403, status: false, message: "Permission denined" });

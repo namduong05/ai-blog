@@ -1,29 +1,32 @@
 import api from "../api/axios";
-import authStore from "./authStore";
 import { create } from "zustand";
 
 const categoryStore = create((set) => ({
   categories: [],
+  options: [],
 
   loading: false,
   error: null,
 
   //   Category actions
-  getCategories: async (page = 1, q) => {
+  getCategories: async (page = 1, q, signal) => {
     set({ loading: true, error: null });
     try {
       const response = await api.get("/category", {
+        signal,
         params: {
           page,
           q,
         },
       });
+      if (signal?.aborted) return response.data;
       set({
-        categories: [...response.data.data.categories],
+        categories: response.data.data.categories,
         loading: false,
       });
       return response.data;
     } catch (error) {
+      if (signal?.aborted) throw error;
       set({
         loading: false,
         error: error.response?.data?.message || "Fetch categories failed",
@@ -32,22 +35,14 @@ const categoryStore = create((set) => ({
     }
   },
 
-  getAllCategories: async () => {
-    set({ loading: true, error: null });
-    try {
-      const response = await api.get("/category");
-      set({
-        categories: [...response.data.data.categories],
-        loading: false,
-      });
-      return response.data;
-    } catch (error) {
-      set({
-        loading: false,
-        error: error.response?.data?.message || "Fetch categories failed",
-      });
-      throw error;
+  getAllCategories: async (signal) => {
+    const options = new Map();
+    for (let page = 1; ; page++) {
+      const { data } = await api.get("/category", { params: { page, size: 50 }, signal });
+      for (const category of data.data.categories) options.set(category._id, category);
+      if (page >= data.data.totalPages) break;
     }
+    if (!signal?.aborted) set({ options: [...options.values()] });
   },
 
   getCategoryById: async (id) => {

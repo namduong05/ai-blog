@@ -1,16 +1,16 @@
+import { useEffect } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { profileSchema } from "../../schema";
 import { useNavigate } from "react-router";
 import authStore from "../../store/authStore";
-import { useState, useEffect } from "react";
 import { toast } from "sonner";
 
 const Profile = () => {
   const navigate = useNavigate();
 
   const user = authStore((state) => state.user);
-  const signOut = authStore((state) => state.signOut);
+  const clearSession = authStore((state) => state.clearSession);
   const changeProfile = authStore((state) => state.changeProfile);
   const loading = authStore((state) => state.loading);
   const error = authStore((state) => state.error);
@@ -35,7 +35,7 @@ const Profile = () => {
     const reqBody = {
       name: data.name,
       email: data.email,
-      profilePic: user.file?._id,
+      profilePic: user.profilePic?._id ?? user.profilePic ?? undefined,
     };
 
     try {
@@ -43,9 +43,9 @@ const Profile = () => {
       toast.success(response?.message || "Information changed successfully!");
       if (user.email !== data.email) {
         toast.info("The email address has been changed, please log in again.");
-        signOut();
+        clearSession();
       }
-    } catch (err) {
+    } catch {
       toast.error(error || "Error when changing information");
     }
   };

@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 
 const categorySchema = new mongoose.Schema(
   {
+    referenceVersion: { type: Number, select: false },
     title: {
       type: String,
       required: true,
@@ -19,6 +20,8 @@ const categorySchema = new mongoose.Schema(
     timestamps: true,
   },
 );
+
+categorySchema.index({ updatedAt: -1, _id: -1 });
 
 const Category = mongoose.model("Category", categorySchema);
 

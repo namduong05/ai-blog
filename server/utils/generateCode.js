@@ -1,10 +1,5 @@
-const generateCode = (length = 6) => {
-  const characters = "0123456789";
-  let code = "";
-  for (let i = 0; i < length; i++) {
-    code += characters.charAt(Math.floor(Math.random() * characters.length));
-  }
-  return code;
-};
+import { randomInt } from "node:crypto";
 
-export default generateCode;
+export default function generateCode() {
+  return String(randomInt(1_000_000)).padStart(6, "0");
+}

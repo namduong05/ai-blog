@@ -1,5 +1,12 @@
 import mongoose from "mongoose";
 
+const challengeSchema = new mongoose.Schema({
+  hash: String,
+  sentAt: Date,
+  expiresAt: Date,
+  attempts: Number,
+}, { _id: false });
+
 const userSchema = new mongoose.Schema(
   {
     name: {
@@ -32,6 +39,12 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    verifyChallenge: { type: challengeSchema, select: false },
+    resetChallenge: { type: challengeSchema, select: false },
+    sessionVersion: { type: Number, default: 0, select: false },
+    aiUnlocked: { type: Boolean, default: false },
+    postQuota: { day: String, count: Number },
+    aiQuota: { day: String, count: Number },
     profilePic: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "File",
@@ -40,6 +53,8 @@ const userSchema = new mongoose.Schema(
 
   { timestamps: true },
 );
+
+userSchema.index({ profilePic: 1 });
 
 const User = mongoose.model("User", userSchema);
 

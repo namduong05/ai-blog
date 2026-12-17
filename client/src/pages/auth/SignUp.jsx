@@ -32,7 +32,7 @@ const SignUp = () => {
       const response = await signUp(reqBody);
       toast.success(response.message);
       navigate("/signin");
-    } catch (err) {
+    } catch {
       toast.error(error || "Sign up failed");
     }
   };

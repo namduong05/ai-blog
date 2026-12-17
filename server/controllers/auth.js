@@ -1,13 +1,124 @@
+import { referenceError, touchFile } from "../utils/references.js";
+import { createHmac } from "node:crypto";
 import jwt from "jsonwebtoken";
+import { findSessionUser, readSessionToken } from "../utils/session.js";
 import User from "../models/User.js";
 import { comparePassword, hashPassword } from "../utils/password.js";
 import { generateAccessToken, generateRefreshToken } from "../utils/jwt.js";
 import generateCode from "../utils/generateCode.js";
 import sendEmail from "../utils/sendEmail.js";
 
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+  path: "/",
+};
+
+function codeHash(email, purpose, code) {
+  return createHmac("sha256", process.env.JWT_REFRESH_TOKEN)
+    .update(JSON.stringify([email, purpose, code]))
+    .digest("hex");
+}
+
+function issueCode(field, subject, content, extra = {}) {
+  return async (req, res, next) => {
+    const { email } = req.validated.body;
+    try {
+      const now = new Date();
+      const code = generateCode();
+      const hash = codeHash(email, field, code);
+      const user = await User.findOneAndUpdate(
+        { email, ...extra, [field + ".sentAt"]: { $not: { $gt: new Date(+now - 60000) } } },
+        { $set: { [field]: {
+          hash,
+          sentAt: now,
+          expiresAt: new Date(+now + 600000),
+          attempts: 0,
+        } } },
+      );
+      if (user) {
+        void sendEmail({ emailTo: email, subject, code, content }).catch(async (error) => {
+          console.error("Unable to send account code:", error.code, error.responseCode);
+          try {
+            await User.updateOne(
+              { _id: user._id, [field + ".hash"]: hash, [field + ".sentAt"]: now },
+              { $unset: { [field]: 1 } },
+            );
+          } catch (cleanupError) {
+            console.error("Unable to remove undelivered account code:", cleanupError.name);
+          }
+        });
+      }
+      res.json({ status: true, message: "Nếu tài khoản phù hợp, mã sẽ được gửi qua email." });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+function consumeCode(field, makeUpdate) {
+  return async (req, res, next) => {
+    const { email, code, newPassword } = req.validated.body;
+    try {
+      const eligible = {
+        email,
+        [field + ".expiresAt"]: { $gt: new Date() },
+        [field + ".attempts"]: { $lt: 5 },
+      };
+      const hash = codeHash(email, field, code);
+      const attempt = await User.findOneAndUpdate(
+        eligible,
+        { $inc: { [field + ".attempts"]: 1 } },
+        { returnDocument: "after" },
+      ).select("+" + field);
+      if (!attempt || attempt[field].hash !== hash) {
+        return res.status(400).json({ status: false, message: "Mã không hợp lệ hoặc đã hết hạn." });
+      }
+      const update = await makeUpdate(newPassword);
+      const result = await User.updateOne(
+        { _id: attempt._id, email, [field + ".hash"]: hash, [field + ".sentAt"]: attempt[field].sentAt,
+          [field + ".expiresAt"]: { $gt: new Date() } },
+        { ...update, $unset: { [field]: 1 } },
+      );
+      if (!result.modifiedCount) {
+        return res.status(400).json({ status: false, message: "Mã không hợp lệ hoặc đã hết hạn." });
+      }
+      if (field === "resetChallenge") res.clearCookie("refreshToken", cookieOptions);
+      res.json({ status: true, message: "Cập nhật thành công." });
+    } catch (error) {
+      next(error);
+    }
+  };
+}
+
+const verifyCode = issueCode("verifyChallenge", "Email Verification Code", "verify your account", { isVerified: false });
+const verifyUser = consumeCode("verifyChallenge", async () => ({ $set: { isVerified: true } }));
+const forgotPassword = issueCode("resetChallenge", "Password Reset Code", "reset your password");
+const resetPassword = consumeCode("resetChallenge", async (password) => ({
+  $set: { password: await hashPassword(password) },
+  $inc: { sessionVersion: 1 },
+}));
+
+const signout = async (req, res) => {
+  res.clearCookie("refreshToken", cookieOptions);
+  let session;
+  try {
+    session = jwt.verify(req.cookies.refreshToken, process.env.JWT_REFRESH_TOKEN);
+  } catch {
+    return res.sendStatus(204);
+  }
+  const version = session.version ?? 0;
+  await User.updateOne(
+    { _id: session.id, ...(version === 0 ? { sessionVersion: { $in: [0, null] } } : { sessionVersion: version }) },
+    { $inc: { sessionVersion: 1 } },
+  );
+  res.sendStatus(204);
+};
+
 const signup = async (req, res, next) => {
   try {
-    const { name, email, password, role } = req.validated.body;
+    const { name, email, password } = req.validated.body;
 
     // Check if user already exists
     const existingUser = await User.findOne({ email });
@@ -21,7 +132,7 @@ const signup = async (req, res, next) => {
     const hashedPassword = await hashPassword(password);
 
     // Create new user
-    const newUser = new User({ name, email, password: hashedPassword, role });
+    const newUser = new User({ name, email, password: hashedPassword });
     await newUser.save();
     res
       .status(201)
@@ -36,9 +147,7 @@ const signin = async (req, res, next) => {
     const { email, password } = req.validated.body;
 
     // Find user by email
-    const user = await User.findOne({ email }).select(
-      "-verificationCode -forgotPasswordCode",
-    );
+    const user = await User.findOne({ email }).select("+sessionVersion -verificationCode -forgotPasswordCode");
     if (!user) {
       return res
         .status(400)
@@ -53,7 +162,10 @@ const signin = async (req, res, next) => {
         .json({ code: 400, status: false, message: "Invalid credentials" });
     }
 
-    user.password = null;
+    const version = user.sessionVersion ?? 0;
+    const publicUser = user.toObject();
+    delete publicUser.password;
+    delete publicUser.sessionVersion;
 
     // Generate access token
     const accessToken = generateAccessToken({
@@ -61,17 +173,17 @@ const signin = async (req, res, next) => {
       name: user.name,
       email: user.email,
       role: user.role,
+      version,
     });
 
     // Generate refresh token
     const refreshToken = generateRefreshToken({
       id: user._id,
+      version,
     });
 
     res.cookie("refreshToken", refreshToken, {
-      httpOnly: true, // Ngăn chặn JavaScript ở Frontend đọc cookie này (Chống XSS)
-      secure: process.env.NODE_ENV === "production", // Chỉ gửi qua HTTPS khi lên production
-      sameSite: "lax", // Bảo vệ chống tấn công CSRF cơ bản
+      ...cookieOptions,
       maxAge: 7 * 24 * 60 * 60 * 1000, // Thời gian sống của cookie (VD: 7 ngày)
     });
 
@@ -79,7 +191,7 @@ const signin = async (req, res, next) => {
       code: 200,
       status: true,
       message: "Signin successful",
-      data: { accessToken, user },
+      data: { accessToken, user: publicUser },
     });
   } catch (error) {
     next(error);
@@ -93,15 +205,17 @@ const refresh = async (req, res, next) => {
   if (!refreshToken)
     return res.status(403).json({ message: "Không tìm thấy Refresh Token" });
 
-  // Xác thực refreshToken xem có hợp lệ/hết hạn chưa
+  const decoded = readSessionToken(refreshToken, process.env.JWT_REFRESH_TOKEN);
+  if (!decoded) {
+    res.clearCookie("refreshToken", cookieOptions);
+    return res.status(403).json({ message: "Refresh Token không hợp lệ" });
+  }
   try {
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_TOKEN);
-    const user = await User.findById(decoded.id);
-
+    const user = await findSessionUser(decoded, "+sessionVersion");
+    const version = user?.sessionVersion ?? 0;
     if (!user) {
-      return res
-        .status(400)
-        .json({ code: 400, status: false, message: "User not exists" });
+      res.clearCookie("refreshToken", cookieOptions);
+      return res.status(403).json({ message: "Phiên đã hết hiệu lực." });
     }
 
     const newAccessToken = generateAccessToken({
@@ -109,159 +223,10 @@ const refresh = async (req, res, next) => {
       name: user.name,
       email: user.email,
       role: user.role,
+      version,
     });
 
     return res.json({ accessToken: newAccessToken });
-  } catch (error) {
-    res.clearCookie("refreshToken");
-    return res.status(403).json({ message: "Refresh Token không hợp lệ" });
-  }
-};
-
-const verifyCode = async (req, res, next) => {
-  try {
-    const { email } = req.validated.body;
-
-    // Find user by email
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res
-        .status(400)
-        .json({ code: 400, status: false, message: "Invalid email" });
-    }
-
-    // Check user as verified
-    if (user.isVerified) {
-      return res
-        .status(400)
-        .json({ code: 400, status: false, message: "Email already verified" });
-    }
-
-    // Generate verification code
-    const verificationCode = generateCode(6);
-    user.verificationCode = verificationCode;
-    await user.save();
-
-    // Send verification code via email
-    await sendEmail({
-      emailTo: user.email,
-      subject: "Email Verification Code",
-      code: verificationCode,
-      content: "verify your account",
-    });
-
-    res.json({
-      code: 200,
-      status: true,
-      message: "Email verification code sent successfully",
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-const verifyUser = async (req, res, next) => {
-  try {
-    const { email, code } = req.validated.body;
-
-    // Find user by email
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res
-        .status(400)
-        .json({ code: 400, status: false, message: "Invalid email" });
-    }
-
-    // Check if verification code is correct
-    if (user.verificationCode !== code) {
-      return res.status(400).json({
-        code: 400,
-        status: false,
-        message: "Invalid verification code",
-      });
-    }
-
-    // Update user as verified
-    user.isVerified = true;
-    user.verificationCode = null;
-    await user.save();
-
-    res.json({
-      code: 200,
-      status: true,
-      message: "User verified successfully",
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-const forgotPassword = async (req, res, next) => {
-  try {
-    const { email } = req.validated.body;
-
-    // Find user by email
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res
-        .status(400)
-        .json({ code: 400, status: false, message: "Invalid email" });
-    }
-
-    // Generate reset code
-    const forgotPasswordCode = generateCode(6);
-    user.forgotPasswordCode = forgotPasswordCode;
-    await user.save();
-
-    // Send reset code via email
-    await sendEmail({
-      emailTo: user.email,
-      subject: "Password Reset Code",
-      code: forgotPasswordCode,
-      content: "reset your password",
-    });
-
-    res.json({
-      code: 200,
-      status: true,
-      message: "Password reset code sent successfully",
-    });
-  } catch (error) {
-    next(error);
-  }
-};
-
-const resetPassword = async (req, res, next) => {
-  try {
-    const { email, code, newPassword } = req.validated.body;
-
-    // Find user by email
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res
-        .status(400)
-        .json({ code: 400, status: false, message: "Invalid email" });
-    }
-
-    // Check if forgot password code is correct
-    if (user.forgotPasswordCode !== code) {
-      return res.status(400).json({
-        code: 400,
-        status: false,
-        message: "Invalid password reset code",
-      });
-    }
-
-    // Update user's password
-    user.password = await hashPassword(newPassword);
-    user.forgotPasswordCode = null;
-    await user.save();
-
-    res.json({
-      code: 200,
-      status: true,
-      message: "Password reset successfully",
-    });
   } catch (error) {
     next(error);
   }
@@ -299,8 +264,12 @@ const changePassword = async (req, res, next) => {
     }
 
     // Update user's password
-    user.password = await hashPassword(newPassword);
-    await user.save();
+    const result = await User.updateOne(
+      { _id: id, password: user.password },
+      { $set: { password: await hashPassword(newPassword) }, $inc: { sessionVersion: 1 }, $unset: { resetChallenge: 1 } },
+    );
+    if (!result.modifiedCount) return res.sendStatus(409);
+    res.clearCookie("refreshToken", cookieOptions);
 
     res.json({
       code: 200,
@@ -317,52 +286,40 @@ const updateProfile = async (req, res, next) => {
     const { name: newName, email: newEmail, profilePic } = req.validated.body;
     const id = req.user.id;
 
-    // Find user by id
-    const user = await User.findById(id).select(
-      "-password -verificationCode -forgotPasswordCode",
-    );
-    if (!user) {
-      return res
-        .status(400)
-        .json({ code: 400, status: false, message: "Invalid user" });
-    }
+    const result = await User.db.transaction(async (session) => {
+      const user = await User.findById(id).select("name email profilePic role isVerified createdAt updatedAt").session(session);
+      if (!user) throw referenceError(400, "Invalid user");
+      const photoChanged = profilePic !== undefined && profilePic !== user.profilePic?.toString();
+      const emailChanged = newEmail !== user.email;
+      if (newName === user.name && !emailChanged && !photoChanged) return null;
 
-    // Update user's name and email
-    if (
-      newName === user.name &&
-      newEmail === user.email &&
-      profilePic === user.profilePic
-    ) {
-      return res.json({
-        code: 204,
-        status: true,
-        message: "No changes made to the profile",
-      });
-    }
-
-    // Check if email is being updated and if it already exists
-    const isEmailExists = await User.findOne({ email: newEmail });
-    if (isEmailExists && isEmailExists._id.toString() !== id) {
-      return res.status(400).json({
-        code: 400,
-        status: false,
-        message: "Email already exists",
-      });
-    }
-    user.name = newName;
-    user.profilePic = profilePic;
-
-    if (newEmail !== user.email) {
-      user.email = newEmail;
-      user.isVerified = false;
-    }
-
-    await user.save();
+      if (emailChanged && await User.exists({ email: newEmail, _id: { $ne: id } }).session(session)) {
+        throw referenceError(400, "Email already exists");
+      }
+      if (photoChanged) {
+        await touchFile(profilePic, id, session);
+        user.profilePic = profilePic;
+      }
+      user.name = newName;
+      if (emailChanged) {
+        user.email = newEmail;
+        user.isVerified = false;
+        user.verifyChallenge = undefined;
+        user.resetChallenge = undefined;
+        user.$inc("sessionVersion", 1);
+      }
+      await user.save({ session });
+      const publicUser = user.toObject();
+      delete publicUser.sessionVersion;
+      return { publicUser, emailChanged };
+    });
+    if (!result) return res.json({ code: 204, status: true, message: "No changes made to the profile" });
+    if (result.emailChanged) res.clearCookie("refreshToken", cookieOptions);
     res.json({
       code: 200,
       status: true,
       message: "Profile updated successfully",
-      data: { user },
+      data: { user: result.publicUser },
     });
   } catch (error) {
     next(error);
@@ -371,6 +328,7 @@ const updateProfile = async (req, res, next) => {
 
 export {
   signup,
+  signout,
   signin,
   refresh,
   verifyCode,

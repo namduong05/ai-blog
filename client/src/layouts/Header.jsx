@@ -10,9 +10,13 @@ const Header = () => {
   const user = authStore((state) => state.user);
   const signOut = authStore((state) => state.signOut);
 
-  const handleSignOut = () => {
-    signOut();
-    toast.info("Bạn đã đăng xuất.");
+  const handleSignOut = async () => {
+    try {
+      await signOut();
+      toast.info("Bạn đã đăng xuất.");
+    } catch {
+      toast.error("Không thể đăng xuất. Vui lòng thử lại.");
+    }
   };
   return (
     <>

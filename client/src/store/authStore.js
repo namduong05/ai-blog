@@ -50,7 +50,10 @@ const authStore = create(
         }
       },
 
-      signOut: () => {
+      clearSession: () => set({ user: null, accessToken: null }),
+
+      signOut: async () => {
+        await api.post("/auth/signout");
         set({ user: null, accessToken: null });
       },
 
@@ -59,7 +62,7 @@ const authStore = create(
         try {
           const response = await api.put("/auth/update-profile", data);
           set((state) => ({
-            user: { ...state.user, name: response.data.data.user.name },
+            user: { ...state.user, ...response.data.data?.user },
             loading: false,
           }));
           return response.data;

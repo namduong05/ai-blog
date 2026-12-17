@@ -1,6 +1,10 @@
 import { create } from "zustand";
 import api from "../api/axios";
-import authStore from "./authStore";
+
+async function discardUnusedFile(fileId) {
+  if (!fileId) return;
+  await api.delete("/file/delete", { data: { fileId } }).catch(() => {});
+}
 
 const postStore = create((set) => ({
   posts: [],
@@ -9,22 +13,25 @@ const postStore = create((set) => ({
   error: null,
 
   // Post actions
-  getPosts: async (page = 1, q, category) => {
+  getPosts: async (page = 1, q, category, signal) => {
     set({ loading: true, error: null });
     try {
       const response = await api.get("/post", {
+        signal,
         params: {
           page,
           q,
           category,
         },
       });
+      if (signal?.aborted) return response.data;
       set({
         posts: [...response.data.data.posts],
         loading: false,
       });
       return response.data;
     } catch (error) {
+      if (signal?.aborted) throw error;
       set({
         loading: false,
         error: error.response?.data?.message || "Fetch posts failed",
@@ -33,40 +40,28 @@ const postStore = create((set) => ({
     }
   },
 
-  getMyPosts: async (page = 1, q, category) => {
+  getMyPosts: async (page = 1, q, category, signal) => {
     set({ loading: true, error: null });
     try {
       const response = await api.get("/post/my-posts", {
+        signal,
         params: {
           page,
           q,
           category,
         },
       });
+      if (signal?.aborted) return response.data;
       set({
         posts: [...response.data.data.posts],
         loading: false,
       });
       return response.data;
     } catch (error) {
+      if (signal?.aborted) throw error;
       set({
         loading: false,
         error: error.response?.data?.message || "Fetch posts failed",
-      });
-      throw error;
-    }
-  },
-
-  getPostById: async (id) => {
-    set({ loading: true, error: null });
-    try {
-      const response = await api.get(`/post/${id}`);
-      set({ loading: false });
-      return response.data.data;
-    } catch (error) {
-      set({
-        loading: false,
-        error: error.response?.data?.message || "Fetch post failed",
       });
       throw error;
     }
@@ -74,6 +69,7 @@ const postStore = create((set) => ({
 
   createPost: async (data) => {
     set({ loading: true, error: null });
+    let uploadedFileId;
     try {
       const reqPost = {
         title: data.title,
@@ -84,7 +80,8 @@ const postStore = create((set) => ({
         const formData = new FormData();
         formData.append("image", data.file[0]);
         const responseFile = await api.post("/file/upload", formData);
-        reqPost.file = responseFile.data.fileId;
+        uploadedFileId = responseFile.data.fileId;
+        reqPost.file = uploadedFileId;
       }
 
       const responsePost = await api.post("/post", reqPost);
@@ -95,6 +92,7 @@ const postStore = create((set) => ({
       }));
       return responsePost.data;
     } catch (error) {
+      await discardUnusedFile(uploadedFileId);
       set({
         loading: false,
         error: error.response?.data?.message || "Create post failed",
@@ -103,8 +101,9 @@ const postStore = create((set) => ({
     }
   },
 
-  updatePost: async (id, data, fileId, imageId) => {
+  updatePost: async (id, data, fileId) => {
     set({ loading: true, error: null });
+    let uploadedFileId;
     try {
       const reqPost = {
         title: data.title,
@@ -116,16 +115,12 @@ const postStore = create((set) => ({
         const formData = new FormData();
         formData.append("image", data.file[0]);
         const responseFile = await api.post("/file/upload", formData);
-        reqPost.file = responseFile.data.fileId;
-      }
-
-      if (imageId && fileId) {
-        await api.delete("/file/delete", {
-          data: { fileId, imageId },
-        });
+        uploadedFileId = responseFile.data.fileId;
+        reqPost.file = uploadedFileId;
       }
 
       const responsePost = await api.put(`/post/${id}`, reqPost);
+      if (uploadedFileId) await discardUnusedFile(fileId);
 
       set((state) => ({
         posts: state.posts.map((post) =>
@@ -135,6 +130,7 @@ const postStore = create((set) => ({
       }));
       return responsePost.data;
     } catch (error) {
+      await discardUnusedFile(uploadedFileId);
       set({
         loading: false,
         error: error.response?.data?.message || "Update post failed",
@@ -148,17 +144,8 @@ const postStore = create((set) => ({
     try {
       const response = await api.delete(`/post/${id}`);
 
-      console.log(response);
-
       const fileId = response.data.data?.deletedPost?.file?._id;
-      const imageId = response.data.data?.deletedPost?.file?.imageId;
-      if (fileId && imageId) {
-        await api.delete("/file/delete", {
-          data: { fileId, imageId },
-        });
-
-        console.log(fileId, imageId);
-      }
+      await discardUnusedFile(fileId);
       set((state) => ({
         posts: state.posts.filter((post) => post._id !== id),
         loading: false,

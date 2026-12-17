@@ -1,0 +1,40 @@
+services:
+  mongo:
+    image: mongo:8.0
+    restart: unless-stopped
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        umask 077
+        key=/data/db/.blog-replica-key
+        if [ ! -s "$$key" ]; then
+          head -c 48 /dev/urandom | base64 > "$$key"
+        fi
+        chown mongodb:mongodb "$$key"
+        chmod 400 "$$key"
+        exec docker-entrypoint.sh mongod --replSet blog-rs --bind_ip_all --keyFile "$$key"
+    ports:
+      - "127.0.0.1:27017:27017"
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_USERNAME:?Set MONGO_USERNAME}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_PASSWORD:?Set MONGO_PASSWORD}
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh 'mongodb://127.0.0.1:27017/?directConnection=true' --quiet
+          --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD"
+          --authenticationDatabase admin --eval
+          'const h = db.hello();
+          if (h.isreplicaset && !h.setName) {
+            rs.initiate({_id:"blog-rs", members:[{_id:0,host:"mongo:27017"}]});
+          }
+          quit(h.setName === "blog-rs" && h.isWritablePrimary ? 0 : 1)'
+      interval: 3s
+      timeout: 5s
+      retries: 25
+
+volumes:
+  mongo-data:

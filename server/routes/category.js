@@ -2,6 +2,7 @@ import express from "express";
 import * as categoryControllers from "../controllers/category.js";
 import { isAuth, isAdmin } from "../middlewares/auth.js";
 import validate from "../middlewares/validation.js";
+import { categoryListValidator } from "../validators/list.js";
 import {
   addCategorySchema,
   deleteCategorySchema,
@@ -35,7 +36,7 @@ router.delete(
   categoryControllers.deleteCategory,
 );
 
-router.get("/", isAuth, categoryControllers.getCategories);
+router.get("/", isAuth, validate(categoryListValidator), categoryControllers.getCategories);
 
 router.get(
   "/:id",

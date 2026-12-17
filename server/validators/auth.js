@@ -37,9 +37,7 @@ const verifyUserSchema = z.object({
       .string()
       .email("Invalid email address")
       .min(1, "Email is required"),
-    code: z
-      .string()
-      .min(6, "Verification code must be at least 6 characters long"),
+    code: z.string().regex(/^\d{6}$/),
   }),
 });
 
@@ -49,7 +47,7 @@ const forgotPasswordSchema = z.object({
       .string()
       .email("Invalid email address")
       .min(1, "Email is required"),
-    code: z.string().min(6, "Reset code must be at least 6 characters long"),
+    code: z.string().regex(/^\d{6}$/),
     newPassword: z
       .string()
       .min(6, "New password must be at least 6 characters long"),

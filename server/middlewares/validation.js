@@ -21,7 +21,6 @@ const validate = (schema) => {
             field: e.path.join("."),
             message: e.message,
             type: e.code,
-            value: e.input,
           })),
         });
       }

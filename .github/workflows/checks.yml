@@ -1,0 +1,39 @@
+name: Checks
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    env:
+      MONGO_USERNAME: blog_ci
+      MONGO_PASSWORD: disposable_ci_password
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
+      - run: npm ci
+        working-directory: client
+      - run: npm run lint
+        working-directory: client
+      - run: npm run build
+        working-directory: client
+      - run: npm ci
+        working-directory: server
+      - run: docker compose -p blog-ci up -d --wait
+      - run: npm test
+        working-directory: server
+        env:
+          BLOG_TEST_MONGODB_URI: mongodb://blog_ci:disposable_ci_password@127.0.0.1:27017/?authSource=admin&directConnection=true
+      - if: always()
+        run: docker compose -p blog-ci down --volumes

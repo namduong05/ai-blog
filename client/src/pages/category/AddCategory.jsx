@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router";
-import CategoryForm from "../../components/CategoryForm";
+import CategoryForm from "../../components/forms/CategoryForm";
 
 const AddCategory = () => {
   const navigate = useNavigate();

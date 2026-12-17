@@ -35,7 +35,7 @@ const VerifyUser = () => {
       const response = await verifyUser(reqBody);
       toast.success(response?.message || "Verify success!");
       navigate("/");
-    } catch (err) {
+    } catch {
       toast.error(error || "Verify failed!!!");
     }
   };
@@ -65,7 +65,7 @@ const VerifyUser = () => {
       toast.success(
         response?.message || "The code has been successfully sent!",
       );
-    } catch (err) {
+    } catch {
       toast.error(error || "The code delivery failed!!!");
       setLoadingSendCode(0);
     }

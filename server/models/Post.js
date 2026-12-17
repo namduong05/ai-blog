@@ -27,6 +27,12 @@ const postSchema = new mongoose.Schema(
   },
 );
 
+postSchema.index({ updatedAt: -1, _id: -1 });
+postSchema.index({ updatedBy: 1, updatedAt: -1, _id: -1 });
+postSchema.index({ category: 1, updatedAt: -1, _id: -1 });
+postSchema.index({ updatedBy: 1, category: 1, updatedAt: -1, _id: -1 });
+postSchema.index({ file: 1 });
+
 const Post = mongoose.model("Post", postSchema);
 
 export default Post;
