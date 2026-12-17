@@ -61,34 +61,34 @@ const CategoryForm = ({ formData }) => {
   };
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)}>
+    <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
       <div>
-        <label className="block my-2">Tiêu đề</label>
-        <input
+        <label className="field-label" htmlFor="categoryform-title">Tiêu đề</label>
+        <input id="categoryform-title"
           type="text"
-          className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413] bg-white"
+          className="field"
           placeholder="VD: Technology"
           {...register("title")}
         />
         {errors.title && (
-          <p className="text-red-500 text-sm mt-1">{errors.title.message}</p>
+          <p className="mt-1 text-sm text-danger">{errors.title.message}</p>
         )}
       </div>
 
       <div>
-        <label className="block my-2">Mô tả:</label>
-        <textarea
+        <label className="field-label" htmlFor="categoryform-desc">Mô tả:</label>
+        <textarea id="categoryform-desc"
           {...register("desc")}
           placeholder="Description"
-          className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413] bg-white"
+          className="field"
         />
         {errors.desc && (
-          <p className="text-red-500 text-sm mt-1">{errors.desc.message}</p>
+          <p className="mt-1 text-sm text-danger">{errors.desc.message}</p>
         )}
       </div>
       <button
         type="submit"
-        className="bg-[#884413] hover:opacity-85 text-white rounded-xl p-2 mt-2 w-full cursor-pointer"
+        className="button-primary mt-5 w-full sm:w-auto"
         disabled={loading}
       >
         {loading

@@ -52,36 +52,37 @@ const ForgotPassword = () => {
   };
 
   return (
-    <div className="w-1/2 mx-auto mt-8">
+    <div className="auth-panel">
       <button
         onClick={() => navigate(-1)}
-        className="bg-gray-300  rounded-xl p-2 m-2 hover:bg-gray-400 cursor-pointer"
+        className="button-secondary mb-4 mr-2"
       >
         Trở lại
       </button>
-      <h2 className="text-2xl font-bold text-center mb-6">Quên mật khẩu</h2>
+      <h2 className="auth-title">Quên mật khẩu</h2>
 
       {/* GIAI ĐOẠN 1: NHẬP EMAIL */}
       {!isCodeSent ? (
         <form onSubmit={emailForm.handleSubmit(onSendCodeSubmit)}>
           <div>
-            <label className="block mb-1 font-medium">
+            <label className="field-label" htmlFor="forgotpassword-email">
               Điền email của bạn:
             </label>
-            <input
+            <input id="forgotpassword-email"
               type="email"
-              className="border p-2 w-full rounded outline-[#884413]"
+              className="field"
               {...emailForm.register("email")}
             />
             {emailForm.formState.errors.email && (
-              <p className="text-red-500 text-sm mt-1">
+              <p className="mt-1 text-sm text-danger">
                 {emailForm.formState.errors.email.message}
               </p>
             )}
           </div>
           <button
             type="submit"
-            className="bg-[#884413] hover:opacity-85 text-white p-2 rounded w-full mt-4"
+            className="button-primary mt-4 w-full"
+            disabled={loading}
           >
             {loading ? "Đang gửi mã OTP cho bạn..." : "Gửi mã OTP"}
           </button>
@@ -89,33 +90,36 @@ const ForgotPassword = () => {
       ) : (
         // GIAI ĐOẠN 2: NHẬP CODE & PASS (ẨN HOÀN TOÀN INPUT EMAIL)
         <form onSubmit={resetForm.handleSubmit(onResetSubmit)}>
-          <p className="text-green-600 mb-4 text-sm">
+          <p className="mb-4 rounded-xl bg-soft p-3 text-sm text-muted">
             Kiểm tra hộp thư của <strong>{savedEmail}</strong> để lấy mã OTP nếu tài khoản đủ điều kiện.
           </p>
 
           <div className="mb-3">
-            <label className="block mb-1 font-medium">Mã OTP</label>
-            <input
+            <label className="field-label" htmlFor="forgotpassword-code">Mã OTP</label>
+            <input id="forgotpassword-code"
               type="text"
-              className="border p-2 w-full rounded outline-[#884413]"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              className="field"
               {...resetForm.register("code")}
             />
             {resetForm.formState.errors.code && (
-              <p className="text-red-500 text-sm mt-1">
+              <p className="mt-1 text-sm text-danger">
                 {resetForm.formState.errors.code.message}
               </p>
             )}
           </div>
 
           <div className="mb-3">
-            <label className="block mb-1 font-medium">Mật khẩu mới</label>
-            <input
+            <label className="field-label" htmlFor="forgotpassword-newPassword">Mật khẩu mới</label>
+            <input id="forgotpassword-newPassword"
               type="password"
-              className="border p-2 w-full rounded outline-[#884413]"
+              autoComplete="new-password"
+              className="field"
               {...resetForm.register("newPassword")}
             />
             {resetForm.formState.errors.newPassword && (
-              <p className="text-red-500 text-sm mt-1">
+              <p className="mt-1 text-sm text-danger">
                 {resetForm.formState.errors.newPassword.message}
               </p>
             )}
@@ -123,7 +127,8 @@ const ForgotPassword = () => {
 
           <button
             type="submit"
-            className="bg-[#884413] hover:opacity-85 text-white p-2 rounded w-full mt-4"
+            className="button-primary mt-4 w-full"
+            disabled={loading}
           >
             {loading ? "Đang đổi mật khẩu..." : "Xác nhận thay đổi mật khẩu"}
           </button>

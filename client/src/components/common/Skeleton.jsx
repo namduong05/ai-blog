@@ -1,24 +1,14 @@
-function Skeleton({ className = "" }) {
+export default function Skeleton() {
   return (
-    <div>
-      <div
-        className={`animate-pulse bg-gray-200 rounded h-52 w-full ${className}`}
-      />
-      ;
-      <div
-        className={`animate-pulse bg-gray-200 rounded h-6 w-3/4 mt-3 ${className}`}
-      />
-      ;
-      <div
-        className={`animate-pulse bg-gray-200 rounded h-4 w-full mt-2 ${className}`}
-      />
-      ;
-      <div
-        className={`animate-pulse bg-gray-200 rounded h-4 w-1/2 mt-2 ${className}`}
-      />
-      ;
+    <div role="status" className="surface overflow-hidden">
+      <span className="sr-only">Đang tải bài viết…</span>
+      <div aria-hidden="true" className="motion-safe:animate-pulse">
+        <div className="aspect-[16/10] bg-soft" />
+        <div className="space-y-3 p-5">
+          <div className="h-4 w-3/4 rounded-lg bg-soft" />
+          <div className="h-3 w-1/2 rounded-lg bg-soft" />
+        </div>
+      </div>
     </div>
   );
 }
-
-export default Skeleton;

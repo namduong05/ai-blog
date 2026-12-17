@@ -5,7 +5,7 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "../../hooks/useDebounce";
 import { Search, SquarePen, Trash } from "lucide-react";
-import { getPaginationItems } from "../../utils/getPaginationItems";
+import Pagination from "../../components/common/Pagination";
 
 const CategoryList = () => {
   const categories = categoryStore((state) => state.categories);
@@ -21,7 +21,6 @@ const CategoryList = () => {
   const [search, setSearch] = useState("");
 
   const debouncedSearch = useDebounce(search, 500);
-  const pageCount = getPaginationItems(page, totalPages);
 
   useEffect(() => {
     if (search !== debouncedSearch) return;
@@ -44,7 +43,7 @@ const CategoryList = () => {
 
 
   const handleDelete = async (id) => {
-    if (confirm("Are you sure you want to delete it?")) {
+    if (confirm("Bạn có muốn xóa danh mục này không?")) {
       try {
         const response = await deleteCategory(id);
         toast.success(response?.message || "Delete success!");
@@ -56,27 +55,21 @@ const CategoryList = () => {
   };
 
   return (
-    <div className="mx-2 md:w-3/4 md:mx-auto">
-      <button
-        onClick={() => navigate("new-category")}
-        className="bg-[#884413] text-white rounded-xl p-2 mt-2"
-      >
-        Thêm thể loại mới
-      </button>
-
-      <h1 className="text-2xl font-bold my-4 text-center">
-        Danh sách thể loại
-      </h1>
-      <br />
-      <div className="relative border border-gray-400 shadow-gray-300 mb-3 rounded-xl">
+    <div className="mx-auto max-w-5xl">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="page-title">Danh mục</h1>
+        <button type="button" className="button-primary" onClick={() => navigate("new-category")}>Thêm danh mục</button>
+      </div>
+      <div className="relative mb-4 max-w-sm">
         <Search
-          color="#ccc"
-          className="absolute top-1/2 left-2 transform -translate-y-1/2"
+          size={18} aria-hidden="true"
+          className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted"
         />
         <input
           type="text"
-          className="w-full pl-9 py-2 outline-[#884413] rounded-xl"
-          placeholder="Enter category"
+          className="field pl-10"
+          aria-label="Tìm danh mục"
+          placeholder="Tìm danh mục…"
           maxLength={100}
           onChange={(e) => {
             setSearch(e.target.value);
@@ -94,7 +87,8 @@ const CategoryList = () => {
         </p>
       )}
 
-      <table className="w-full">
+      <div className="surface overflow-x-auto">
+        <table className="min-w-[38rem]">
         <thead>
           <tr>
             <th>Tiêu đề</th>
@@ -127,51 +121,24 @@ const CategoryList = () => {
                 <td>
                   <button
                     onClick={() => navigate(`update-category/${category._id}`)}
-                    className="flex bg-yellow-500 hover:bg-yellow-400 text-white rounded-xl p-1 mr-2 cursor-pointer"
+                    className="button-secondary mr-2 mb-1"
                   >
-                    <SquarePen /> Sửa
+                    <SquarePen size={15} aria-hidden="true" /> Sửa
                   </button>
                   <button
                     onClick={() => handleDelete(category._id)}
-                    className="flex bg-red-600 hover:bg-red-500 text-white rounded-xl p-1 cursor-pointer"
+                    className="button-danger mb-1"
                   >
-                    <Trash /> Xóa
+                    <Trash size={15} aria-hidden="true" /> Xóa
                   </button>
                 </td>
               </tr>
             ))
           )}
         </tbody>
-      </table>
-
-      {pageCount.length > 0 && !loading && !error && (
-        <div className="mt-4">
-          <button
-            className="bg-gray-500 p-2 rounded-xl text-white mr-2"
-            onClick={() => setPage(Math.max(page - 1, 1))}
-            disabled={page === 1}
-          >
-            Trước
-          </button>
-          {pageCount.map((p, index) => (
-            <button
-              key={index}
-              onClick={() => setPage(p)}
-              disabled={p === "..."}
-              className={`mx-1 px-3 py-1 rounded-xl ${page === p ? "bg-[#884413] text-white" : "bg-gray-200 text-gray-700"}`}
-            >
-              {p}
-            </button>
-          ))}
-          <button
-            onClick={() => setPage(Math.min(page + 1, totalPages))}
-            disabled={page === totalPages}
-            className="bg-gray-500 p-2 rounded-xl text-white ml-2"
-          >
-            Sau
-          </button>
-        </div>
-      )}
+        </table>
+      </div>
+      {!loading && !error && <Pagination page={page} totalPages={totalPages} onChange={setPage} />}
     </div>
   );
 };

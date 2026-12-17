@@ -6,7 +6,9 @@ import { lazy, Suspense } from "react";
 import ProtectedRoutes from "./routes/ProtectedRoutes";
 import PublicRoutes from "./routes/PublicRoutes";
 import MainLayout from "./layouts/MainLayout";
+import PublicLayout from "./layouts/PublicLayout";
 import NotFound from "./pages/NotFound";
+import { useTheme } from "./hooks/useTheme";
 
 // --- CẤU HÌNH LAZY LOAD CHO CÁC PAGES TRANH CHỦ, PROFILE, PUBLIC ---
 const HomePage = lazy(() => import("./pages/HomePage"));
@@ -30,16 +32,17 @@ const DetailPost = lazy(() => import("./pages/post/DetailPost"));
 const UpdatePost = lazy(() => import("./pages/post/UpdatePost"));
 
 function App() {
+  const theme = useTheme();
   return (
     <>
-      <Toaster position="top-right" richColors />
+      <Toaster position="bottom-right" richColors theme={theme.theme} closeButton />
       <Suspense
-        fallback={<div className="text-center p-5">Loading page...</div>}
+        fallback={<div role="status" className="text-center p-8 text-muted">Đang tải trang…</div>}
       >
         <Routes>
           {/* Protected Routes */}
           <Route element={<ProtectedRoutes />}>
-            <Route element={<MainLayout />}>
+            <Route element={<MainLayout theme={theme} />}>
               <Route index element={<HomePage />} />
               <Route path="profile" element={<Profile />} />
               <Route path="change-password" element={<ChangePassword />} />
@@ -63,9 +66,11 @@ function App() {
 
           {/* Public Routes */}
           <Route element={<PublicRoutes />}>
-            <Route path="/signin" element={<SignIn />} />
-            <Route path="/signup" element={<SignUp />} />
-            <Route path="/forgot-password" element={<ForgotPassword />} />
+            <Route element={<PublicLayout theme={theme} />}>
+              <Route path="/signin" element={<SignIn />} />
+              <Route path="/signup" element={<SignUp />} />
+              <Route path="/forgot-password" element={<ForgotPassword />} />
+            </Route>
           </Route>
 
           {/* NotFound Page */}

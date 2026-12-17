@@ -10,10 +10,7 @@ const SignUp = () => {
   const signUp = authStore((state) => state.signUp);
   const loading = authStore((state) => state.loading);
   const error = authStore((state) => state.error);
-  const user = authStore((state) => state.user);
   const navigate = useNavigate();
-
-  console.log(user);
 
   const {
     register,
@@ -38,81 +35,80 @@ const SignUp = () => {
   };
 
   return (
-    <div className="w-2/3 md:w-1/2 mx-auto h-screen flex flex-col items-center justify-center">
-      <div className="border border-gray-500 rounded-xl px-8 py-4 w-full">
-        <h1 className="text-3xl text-[#884413] font-bold mb-4 text-center border-b border-gray-300 pb-2">
-          Đăng ký
-        </h1>
-        <form className="min-w-2/3" onSubmit={handleSubmit(onSubmit)}>
-          <div>
-            <label className="block my-2">Tên</label>
-            <input
-              type="text"
-              className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413]"
-              placeholder="VD: Nam"
-              {...register("name")}
-            />
-            {errors.name && (
-              <p className="text-red-500 text-sm mt-1">{errors.name.message}</p>
-            )}
-          </div>
-          <div>
-            <label className="block my-2">Email</label>
-            <input
-              type="email"
-              className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413]"
-              placeholder="VD: email@example.com"
-              {...register("email")}
-            />
-            {errors.email && (
-              <p className="text-red-500 text-sm mt-1">
-                {errors.email.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block my-2">Mật khẩu</label>
-            <input
-              type="password"
-              className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413]"
-              placeholder="***********"
-              {...register("password")}
-            />
-            {errors.password && (
-              <p className="text-red-500 text-sm mt-1">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block my-2">Nhập lại mật khẩu</label>
-            <input
-              type="password"
-              className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413]"
-              placeholder="***********"
-              {...register("confirmPassword")}
-            />
-            {errors.confirmPassword && (
-              <p className="text-red-500 text-sm mt-1">
-                {errors.confirmPassword.message}
-              </p>
-            )}
-          </div>
-          <button
-            type="submit"
-            className="bg-[#884413] hover:opacity-85 text-white px-4 py-2 cursor-pointer rounded w-full mt-3"
-            disabled={loading}
-          >
-            {loading ? "Đang đăng ký..." : "Đăng ký"}
-          </button>
-        </form>
-
-        <div className="mt-4 text-center">
-          Bạn đã có tài khoản?{" "}
-          <Link to="/signin" className="text-[#884413]">
-            Đăng nhập ngay
-          </Link>
+    <div className="auth-panel">
+      <h1 className="auth-title">
+        Đăng ký
+      </h1>
+      <form onSubmit={handleSubmit(onSubmit)}>
+        <div>
+          <label className="field-label" htmlFor="signup-name">Tên</label>
+          <input id="signup-name"
+            type="text"
+            className="field"
+            placeholder="VD: Nam"
+            {...register("name")}
+          />
+          {errors.name && (
+            <p className="mt-1 text-sm text-danger">{errors.name.message}</p>
+          )}
         </div>
+        <div>
+          <label className="field-label" htmlFor="signup-email">Email</label>
+          <input id="signup-email"
+            type="email"
+            autoComplete="email"
+            className="field"
+            placeholder="email@example.com"
+            {...register("email")}
+          />
+          {errors.email && (
+            <p className="mt-1 text-sm text-danger">
+              {errors.email.message}
+            </p>
+          )}
+        </div>
+        <div>
+          <label className="field-label" htmlFor="signup-password">Mật khẩu</label>
+          <input id="signup-password"
+            type="password"
+            className="field"
+            autoComplete="new-password"
+            {...register("password")}
+          />
+          {errors.password && (
+            <p className="mt-1 text-sm text-danger">
+              {errors.password.message}
+            </p>
+          )}
+        </div>
+        <div>
+          <label className="field-label" htmlFor="signup-confirmPassword">Nhập lại mật khẩu</label>
+          <input id="signup-confirmPassword"
+            type="password"
+            className="field"
+            autoComplete="new-password"
+            {...register("confirmPassword")}
+          />
+          {errors.confirmPassword && (
+            <p className="mt-1 text-sm text-danger">
+              {errors.confirmPassword.message}
+            </p>
+          )}
+        </div>
+        <button
+          type="submit"
+          className="button-primary mt-5 w-full"
+          disabled={loading}
+        >
+          {loading ? "Đang đăng ký..." : "Đăng ký"}
+        </button>
+      </form>
+
+      <div className="mt-5 text-sm text-muted">
+        Bạn đã có tài khoản?{" "}
+        <Link to="/signin" className="font-semibold text-accent underline underline-offset-4">
+          Đăng nhập ngay
+        </Link>
       </div>
     </div>
   );

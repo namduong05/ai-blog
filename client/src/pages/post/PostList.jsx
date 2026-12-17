@@ -1,11 +1,10 @@
-import { Link, useNavigate } from "react-router";
+import { Link } from "react-router";
 import postStore from "../../store/postStore";
 import categoryStore from "../../store/categoryStore";
 import { useState, useEffect } from "react";
 import { useDebounce } from "../../hooks/useDebounce";
-import { NotebookPen, Search } from "lucide-react";
-import Skeleton from "../../components/common/Skeleton";
-import { getPaginationItems } from "../../utils/getPaginationItems";
+import { Plus } from "lucide-react";
+import PostCollection, { PostFilters } from "../../components/common/PostCollection";
 
 const PostList = () => {
   const posts = postStore((state) => state.posts);
@@ -16,8 +15,6 @@ const PostList = () => {
   const categories = categoryStore((state) => state.options);
   const getAllCategories = categoryStore((state) => state.getAllCategories);
 
-  const navigate = useNavigate();
-
   const [search, setSearch] = useState("");
   const [searchByCategory, setSearchByCategory] = useState("");
   const [page, setPage] = useState(1);
@@ -25,7 +22,6 @@ const PostList = () => {
   const [reload, setReload] = useState(0);
 
   const debouncedSearch = useDebounce(search, 500);
-  const pageCount = getPaginationItems(page, totalPages);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,120 +57,23 @@ const PostList = () => {
 
 
   return (
-    <div className="w-3/4 mx-auto pt-2">
-      <button
-        onClick={() => navigate("new-post")}
-        className="bg-[#884413] text-white rounded-xl px-3 py-2 flex gap-1"
-      >
-        <NotebookPen />
-        Thêm bài viết mới
-      </button>
-
-      <h1 className="text-2xl font-bold my-4 text-center">Bài viết của tôi</h1>
-      <br />
-      <div className="flex gap-2">
-        <div className="relative border border-gray-400 shadow-gray-300 mb-3 rounded-xl">
-          <Search
-            color="#ccc"
-            className="absolute top-1/2 left-2 transform -translate-y-1/2"
-          />
-          <input
-            type="text"
-            className="w-full pl-9 py-2 outline-[#884413] rounded-xl bg-white"
-            placeholder="Enter post title"
-            maxLength={100}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-          />
-        </div>
-        <div>
-          <select
-            className="border border-gray-300 rounded-xl px-3 py-2 w-full bg-white outline-[#884413]"
-            value={searchByCategory}
-            onChange={(e) => {
-              setSearchByCategory(e.target.value);
-              setPage(1);
-            }}
-          >
-            <option value="">Tất cả</option>
-            {categories.map((category) => (
-              <option key={category._id} value={category._id}>
-                {category.title}
-              </option>
-            ))}
-          </select>
-        </div>
+    <section aria-labelledby="my-posts-heading">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
+        <h1 id="my-posts-heading" className="page-title">Bài viết của tôi</h1>
+        <Link className="button-primary lg:hidden" to="/posts/new-post"><Plus size={17} aria-hidden="true" /> Bài viết mới</Link>
       </div>
-
-      {error && !loading && (
-        <p role="alert" className="mb-4">
-          {error}{" "}
-          <button type="button" className="underline" onClick={() => setReload((value) => value + 1)}>
-            Thử lại
-          </button>
-        </p>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {loading ? (
-          <>
-            <Skeleton />
-            <Skeleton />
-            <Skeleton />
-          </>
-        ) : error ? null : posts.length === 0 ? (
-          "Không có dữ liệu hiển thị!"
-        ) : (
-          posts.map((post) => (
-            <Link
-              key={post?._id}
-              to={`/posts/${post?._id}`}
-              className="border border-gray-400 rounded-xl p-3 hover:scale-105 ease-in transition-all"
-            >
-              <img
-                src={post?.file?.url || "/OIP.webp"}
-                alt={post?.title}
-                className="w-full h-50 object-cover rounded-xl"
-              />
-              <h2 className="text-lg font-bold line-clamp-2 mt-2">
-                {post?.title}
-              </h2>
-            </Link>
-          ))
-        )}
-      </div>
-
-      {pageCount.length > 0 && !error && (
-        <div className="mt-4">
-          <button
-            className="bg-gray-500 p-2 rounded-xl text-white mr-2"
-            onClick={() => setPage(Math.max(page - 1, 1))}
-            disabled={page === 1 || loading}
-          >
-            Trước
-          </button>
-          {pageCount.map((p, index) => (
-            <button
-              key={index}
-              onClick={() => setPage(p)}
-              disabled={p === "..."}
-              className={`mx-1 px-3 py-1 rounded-xl ${page === p ? "bg-[#884413] text-white" : "bg-gray-200 text-gray-700"}`}
-            >
-              {p}
-            </button>
-          ))}
-          <button
-            onClick={() => setPage(Math.min(page + 1, totalPages))}
-            disabled={page === totalPages || loading}
-            className="bg-gray-500 p-2 rounded-xl text-white ml-2"
-          >
-            Sau
-          </button>
-        </div>
-      )}
-    </div>
+      <PostFilters
+        search={search} category={searchByCategory} categories={categories}
+        onSearch={(value) => { setSearch(value); setPage(1); }}
+        onCategory={(value) => { setSearchByCategory(value); setPage(1); }}
+        onReset={() => { setSearch(""); setSearchByCategory(""); setPage(1); }}
+      />
+      <PostCollection
+        posts={posts} loading={loading} error={error} onRetry={() => setReload((value) => value + 1)}
+        page={page} totalPages={totalPages} onPage={setPage}
+        filtered={Boolean(search || searchByCategory)} mine
+      />
+    </section>
   );
 };
 

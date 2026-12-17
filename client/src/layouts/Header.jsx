@@ -1,105 +1,74 @@
-import { NavLink } from "react-router";
-import authStore from "../store/authStore";
-import { Menu, X } from "lucide-react";
 import { useState } from "react";
+import { Link, NavLink } from "react-router";
+import { LogOut, Menu, Plus, X } from "lucide-react";
 import { toast } from "sonner";
+import authStore from "../store/authStore";
+import Brand from "../components/common/Brand";
+import ThemeControl from "../components/common/ThemeControl";
 
-const Header = () => {
+export default function Header({ theme }) {
   const [isOpen, setIsOpen] = useState(false);
-
+  const [signingOut, setSigningOut] = useState(false);
   const user = authStore((state) => state.user);
   const signOut = authStore((state) => state.signOut);
+  const links = [
+    ["/", "Khám phá"],
+    ["/posts", "Bài viết của tôi"],
+    ...(user?.role === 1 ? [["/categories", "Danh mục"]] : []),
+    ["/profile", "Trang cá nhân"],
+  ];
 
   const handleSignOut = async () => {
+    setSigningOut(true);
     try {
       await signOut();
       toast.info("Bạn đã đăng xuất.");
     } catch {
       toast.error("Không thể đăng xuất. Vui lòng thử lại.");
+      setSigningOut(false);
     }
   };
-  return (
-    <>
-      <header className="bg-[#884413] text-white flex justify-between fixed w-full top-0 left-0 right-0 z-10 font-primary">
-        <div className="py-3 px-4 flex items-center justify-between gap-4 w-full">
-          <h1 className="text-2xl font-bold text-[#f8c869]">Blog</h1>
-          <nav className="hidden md:flex items-center gap-6">
-            <NavLink className="px-4 py-1 rounded-xl" to="/">
-              Trang chủ
-            </NavLink>
-            <NavLink className="px-4 py-1 rounded-xl" to="/posts">
-              Bài viết của tôi
-            </NavLink>
-            {user.role === 1 && (
-              <NavLink className="px-4 py-1 rounded-xl" to="/categories">
-                Thể loại
-              </NavLink>
-            )}
-            <NavLink className="px-4 py-1 rounded-xl" to="/profile">
-              Trang cá nhân
-            </NavLink>
-          </nav>
-          <div
-            onClick={handleSignOut}
-            className="hidden md:block cursor-pointer border border-[#c88a5e] px-4 py-1 rounded-xl"
-          >
-            Đăng xuất
-          </div>
 
-          <button
-            className="md:hidden"
-            onClick={() => setIsOpen((prev) => !prev)}
-          >
-            {isOpen ? <X size={28} /> : <Menu size={28} />}
+  const navLinks = links.map(([path, label]) => (
+    <NavLink key={path} end={path === "/"} className="nav-item" to={path} onClick={() => setIsOpen(false)}>
+      {label}
+    </NavLink>
+  ));
+
+  return (
+    <header className="site-header" onKeyDown={(event) => {
+      if (event.key === "Escape") setIsOpen(false);
+    }}>
+      <div className="site-bar">
+        <Brand />
+        <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
+          {navLinks}
+        </nav>
+        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <ThemeControl {...theme} />
+          <Link className="button-primary px-2.5 sm:px-3.5" to="/posts/new-post" aria-label="Viết bài"
+            onClick={() => setIsOpen(false)}>
+            <Plus size={17} aria-hidden="true" /> <span className="hidden min-[360px]:inline">Viết bài</span>
+          </Link>
+          <button type="button" className="icon-button hidden lg:inline-flex" aria-label="Đăng xuất" title="Đăng xuất"
+            onClick={handleSignOut} disabled={signingOut}>
+            <LogOut size={18} aria-hidden="true" />
+          </button>
+          <button type="button" className="icon-button lg:hidden" aria-label={isOpen ? "Đóng menu" : "Mở menu"}
+            aria-expanded={isOpen} aria-controls="mobile-navigation" onClick={() => setIsOpen((open) => !open)}>
+            {isOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
           </button>
         </div>
-      </header>
-      <div
-        className={`md:hidden overflow-hidden transition-all duration-300 fixed top-12 left-0 right-0 bg-[#884413] text-white z-60 ${
-          isOpen ? "max-h-96" : "max-h-0"
-        }`}
-      >
-        <nav className="flex flex-col">
-          <NavLink
-            onClick={() => setIsOpen(false)}
-            className="p-2 w-full text-center"
-            to="/"
-          >
-            Trang chủ
-          </NavLink>
-          <NavLink
-            onClick={() => setIsOpen(false)}
-            className="p-2 w-full text-center"
-            to="/posts"
-          >
-            Bài viết của tôi
-          </NavLink>
-          {user.role === 1 && (
-            <NavLink
-              onClick={() => setIsOpen(false)}
-              className="p-2 w-full text-center"
-              to="/categories"
-            >
-              Thể loại
-            </NavLink>
-          )}
-          <NavLink
-            onClick={() => setIsOpen(false)}
-            className="p-2 w-full text-center"
-            to="/profile"
-          >
-            Trang cá nhân
-          </NavLink>
-        </nav>
-        <div
-          onClick={handleSignOut}
-          className=" text-center cursor-pointer border-t border-[#c88a5e] p-2"
-        >
-          Đăng xuất
-        </div>
       </div>
-    </>
+      <nav id="mobile-navigation" aria-label="Điều hướng di động" hidden={!isOpen}
+        className="border-t border-line px-4 py-3 lg:hidden">
+        <div className="flex flex-col gap-1">
+          {navLinks}
+          <button type="button" disabled={signingOut} onClick={handleSignOut} className="nav-item">
+            <LogOut size={16} aria-hidden="true" /> Đăng xuất
+          </button>
+        </div>
+      </nav>
+    </header>
   );
-};
-
-export default Header;
+}

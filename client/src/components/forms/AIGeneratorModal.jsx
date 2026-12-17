@@ -1,65 +1,65 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import api from "../../api/axios";
 
-const AIGeneratorModal = ({ isOpen, onClose, onApplyContent }) => {
+export default function AIGeneratorModal({ isOpen, onClose, onApplyContent }) {
   const [topic, setTopic] = useState("");
   const [loading, setLoading] = useState(false);
+  const dialog = useRef(null);
+  const request = useRef(null);
 
-  if (!isOpen) return null;
+  useEffect(() => {
+    const element = dialog.current;
+    if (isOpen && !element.open) element.showModal();
+    if (!isOpen && element.open) element.close();
+    return () => request.current?.abort();
+  }, [isOpen]);
 
-  const handleGenerate = async () => {
+  const handleGenerate = async (event) => {
+    event.preventDefault();
+    if (topic.trim().length < 3 || request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
     try {
-      const res = await api.post("/ai/generate-content", { topic }, { timeout: 45000 });
-
-      const data = res.data.data;
-
-      onApplyContent(data.html);
-      onClose();
+      const res = await api.post("/ai/generate-content", { topic: topic.trim() }, {
+        timeout: 45000,
+        signal: controller.signal,
+      });
+      if (!controller.signal.aborted) {
+        onApplyContent(res.data.data.html);
+        onClose();
+      }
     } catch (err) {
-      toast.error(err.response?.data?.message || "Có lỗi khi tạo nội dung!");
+      if (!controller.signal.aborted) toast.error(err.response?.data?.message || "Có lỗi khi tạo nội dung.");
     } finally {
+      request.current = null;
       setLoading(false);
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-      <div className="bg-white p-6 rounded-2xl w-125">
-        <h3 className="text-xl font-bold mb-4">Trợ lý viết bài AI</h3>
-        <p className="mb-3 text-sm text-gray-600">
-          Mở khóa khi bạn có 50 bài viết. Tối đa 4 lượt tạo nội dung mỗi ngày.
-        </p>
-
-        <input
-          type="text"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-          placeholder="Ví dụ: Viết cho tôi một bài giới thiệu về ReactJS cho người mới bắt đầu..."
-          className="w-full border p-3 rounded-xl h-32 mb-4 focus:outline-none"
-        />
-
-        <div className="flex justify-end gap-3">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 border rounded-xl"
-          >
-            Hủy
-          </button>
-          <button
-            type="button"
-            onClick={handleGenerate}
-            disabled={loading || !topic}
-            className="bg-purple-600 text-white px-4 py-2 rounded-xl disabled:opacity-50"
-          >
-            {loading ? "Đang suy nghĩ..." : "Tạo nội dung"}
+    <dialog ref={dialog} className="surface fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[min(34rem,calc(100vw-2rem))] overflow-auto p-5 text-ink backdrop:bg-black/55 sm:p-7"
+      aria-labelledby="ai-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
+      <h2 id="ai-title" className="section-title flex items-center gap-2">
+        <Sparkles size={21} className="text-accent" aria-hidden="true" /> Trợ lý viết bài AI
+      </h2>
+      <p className="mt-2 mb-5 text-sm leading-6 text-muted">
+        Mở khóa khi bạn có 50 bài viết. Tối đa 4 lượt tạo nội dung mỗi ngày.
+      </p>
+      <form onSubmit={handleGenerate}>
+        <label className="field-label" htmlFor="ai-topic">Chủ đề bài viết</label>
+        <textarea id="ai-topic" rows={4} maxLength={200} minLength={3} required value={topic}
+          placeholder="Ví dụ: Giới thiệu React cho người mới bắt đầu"
+          className="field resize-y" onChange={(event) => setTopic(event.target.value)} />
+        <div className="mt-4 flex flex-wrap justify-end gap-2">
+          <button type="button" onClick={onClose} className="button-secondary">Hủy</button>
+          <button type="submit" disabled={loading || topic.trim().length < 3} className="button-primary" aria-busy={loading}>
+            {loading ? "Đang tạo nội dung…" : "Tạo nội dung"}
           </button>
         </div>
-      </div>
-    </div>
+      </form>
+    </dialog>
   );
-};
-
-export default AIGeneratorModal;
+}

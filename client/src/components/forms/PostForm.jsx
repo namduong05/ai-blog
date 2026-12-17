@@ -63,50 +63,55 @@ const PostForm = ({
       <button
         type="button"
         onClick={() => setIsAiOpen(true)}
-        className="bg-purple-600 text-white px-3 py-1.5 my-3 rounded-lg text-sm flex justify-between items-center hover:bg-purple-700"
+        className="button-secondary mb-5 text-accent"
       >
         ✨ Viết bằng AI
       </button>
       <form onSubmit={handleSubmit(onSubmit)}>
         <div>
+          <label className="field-label" htmlFor="post-title">Tiêu đề</label>
           <input
+            id="post-title"
             type="text"
-            className="border border-gray-300 rounded px-3 py-2 w-full bg-white outline-[#884413]"
-            placeholder="Nhập tiêu đề bài viết của bạn..."
+            className="field"
+            placeholder="Nhập tiêu đề bài viết…"
             {...register("title")}
           />
           {errors.title && (
-            <p className="text-red-500 text-sm mt-1">{errors.title.message}</p>
+            <p className="mt-1 text-sm text-danger">{errors.title.message}</p>
           )}
         </div>
 
         <div className="mt-4">
+          <label className="field-label" htmlFor="post-image">Ảnh bìa</label>
           <input
+            id="post-image"
             type="file"
             accept="image/jpeg,image/png,image/gif,image/webp"
             {...register("file")}
-            className="border border-gray-300 rounded px-3 py-2 w-full bg-white outline-[#884413]"
+            className="field"
           />
           {file && file.length > 0 && (
             <button
               type="button"
               onClick={() => resetField("file")}
-              className="bg-red-500 hover:bg-red-600 text-white mt-2 border border-red-500 p-1 rounded-sm cursor-pointer"
+              className="button-danger mt-2"
             >
               Xóa tệp
             </button>
           )}
           {errors.file && (
-            <p className="text-red-500 text-sm mt-1">{errors.file.message}</p>
+            <p className="mt-1 text-sm text-danger">{errors.file.message}</p>
           )}
         </div>
         <div className="mt-4">
+          <label className="field-label" htmlFor="post-category">Danh mục</label>
           <select
-            name="category"
+            id="post-category"
             {...register("category")}
-            className="border border-gray-300 rounded px-3 py-2 w-full bg-white outline-[#884413]"
+            className="field"
           >
-            <option value="">-- Chọn mục --</option>
+            <option value="">Chọn danh mục</option>
             {categories.map((category) => (
               <option key={category._id} value={category._id}>
                 {category.title}
@@ -114,15 +119,16 @@ const PostForm = ({
             ))}
           </select>
           {errors.category && (
-            <p className="text-red-500 text-sm mt-1">
+            <p className="mt-1 text-sm text-danger">
               {errors.category.message}
             </p>
           )}
         </div>
 
         <div className="mt-4">
+          <p className="field-label">Nội dung</p>
           {errors.desc && (
-            <p className="text-red-500 text-sm mt-1">{errors.desc.message}</p>
+            <p className="mt-1 text-sm text-danger">{errors.desc.message}</p>
           )}
           <Controller
             name="desc"
@@ -135,7 +141,7 @@ const PostForm = ({
 
         <button
           type="submit"
-          className="bg-[#884413] text-white rounded-xl p-2 mt-2 w-full hover:opacity-85 cursor-pointer"
+          className="button-primary mt-5 w-full sm:w-auto"
           disabled={isSubmitting}
         >
           {isSubmitting ? "Đang xử lý..." : buttonText}

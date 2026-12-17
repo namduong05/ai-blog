@@ -28,15 +28,15 @@ const UpdatePost = () => {
   if (!post) return <PostLoadState error={error} missing={missing} retry={retry} />;
 
   return (
-    <div className="w-full">
+    <div className="page-editor">
       <button
         onClick={() => navigate(-1)}
-        className="bg-gray-300  rounded-xl p-2 m-2 hover:bg-gray-400 cursor-pointer"
+        className="button-secondary mb-4 mr-2"
       >
         Trở lại
       </button>
-      <div className="m-10">
-        <h1 className="text-3xl font-bold mb-4 text-center">
+      <div className="form-panel">
+        <h1 className="page-title mb-5">
           Cập nhật bài viết
         </h1>
         <PostForm
