@@ -1,5 +1,4 @@
-import User from "../models/User.js";
-import jwt from "jsonwebtoken";
+import { findSessionUser, readSessionToken } from "../utils/session.js";
 
 const isAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -11,10 +10,13 @@ const isAuth = async (req, res, next) => {
     });
   }
   const token = authHeader.substring(7);
+  const decoded = readSessionToken(token, process.env.JWT_ACCESS_TOKEN);
+  if (!decoded) {
+    return res.status(401).json({ code: 401, status: false, message: "Invalid token" });
+  }
   try {
-    const decoded = jwt.verify(token, process.env.JWT_ACCESS_TOKEN);
-    const user = await User.findById(decoded.id).select("role +sessionVersion");
-    if (!user || (user.sessionVersion ?? 0) !== (decoded.version ?? 0)) {
+    const user = await findSessionUser(decoded, "role +sessionVersion");
+    if (!user) {
       return res.status(401).json({ message: "Phiên đã hết hiệu lực." });
     }
     req.user = {
@@ -25,11 +27,7 @@ const isAuth = async (req, res, next) => {
     };
     next();
   } catch (error) {
-    return res.status(401).json({
-      code: 401,
-      status: false,
-      message: "Invalid token",
-    });
+    next(error);
   }
 };
 

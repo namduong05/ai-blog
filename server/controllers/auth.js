@@ -1,6 +1,7 @@
 import File from "../models/File.js";
 import { createHmac } from "node:crypto";
 import jwt from "jsonwebtoken";
+import { findSessionUser, readSessionToken } from "../utils/session.js";
 import User from "../models/User.js";
 import { comparePassword, hashPassword } from "../utils/password.js";
 import { generateAccessToken, generateRefreshToken } from "../utils/jwt.js";
@@ -204,12 +205,15 @@ const refresh = async (req, res, next) => {
   if (!refreshToken)
     return res.status(403).json({ message: "Không tìm thấy Refresh Token" });
 
-  // Xác thực refreshToken xem có hợp lệ/hết hạn chưa
+  const decoded = readSessionToken(refreshToken, process.env.JWT_REFRESH_TOKEN);
+  if (!decoded) {
+    res.clearCookie("refreshToken", cookieOptions);
+    return res.status(403).json({ message: "Refresh Token không hợp lệ" });
+  }
   try {
-    const decoded = jwt.verify(refreshToken, process.env.JWT_REFRESH_TOKEN);
-    const user = await User.findById(decoded.id).select("+sessionVersion");
+    const user = await findSessionUser(decoded, "+sessionVersion");
     const version = user?.sessionVersion ?? 0;
-    if (!user || version !== (decoded.version ?? 0)) {
+    if (!user) {
       res.clearCookie("refreshToken", cookieOptions);
       return res.status(403).json({ message: "Phiên đã hết hiệu lực." });
     }
@@ -224,8 +228,7 @@ const refresh = async (req, res, next) => {
 
     return res.json({ accessToken: newAccessToken });
   } catch (error) {
-    res.clearCookie("refreshToken", cookieOptions);
-    return res.status(403).json({ message: "Refresh Token không hợp lệ" });
+    next(error);
   }
 };
 

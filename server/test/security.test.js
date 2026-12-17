@@ -43,8 +43,8 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
   const { deleteFile } = await import("../controllers/file.js");
   const { forgotPassword, resetPassword } = await import("../controllers/auth.js");
   const { isAuth } = await import("../middlewares/auth.js");
-  const { generateAccessToken } = await import("../utils/jwt.js");
-  const { createContentByAI } = await import("../controllers/ai.js");
+  const { generateAccessToken, generateRefreshToken } = await import("../utils/jwt.js");
+  const { createContentByAI, aiContentHandler } = await import("../controllers/ai.js");
   const { reserveDailySlot } = await import("../utils/dailyQuota.js");
   await mongoose.connect(db, { dbName: "blog_test_" + randomUUID(), serverSelectionTimeoutMS: 5000 });
   const fail = (error) => { throw error; };
@@ -73,6 +73,22 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
     await createContentByAI(aiRequest, limited);
     assert.equal(limited.statusCode, 429);
     assert.ok(await User.exists({ _id: user._id, aiUnlocked: true }));
+
+    await t.test("failed and empty AI responses release only their reserved slot", async () => {
+      await User.updateOne({ _id: user._id }, { $unset: { aiQuota: 1 } });
+      const success = aiContentHandler(async () => "<p>Draft</p>");
+      const upstreamFailure = aiContentHandler(async () => {
+        throw Object.assign(new Error("Service unavailable"), { status: 503 });
+      });
+      const empty = aiContentHandler(async () => "<p>&nbsp;</p>");
+      await success(aiRequest, response());
+      const unavailable = response();
+      const noContent = response();
+      await Promise.all([upstreamFailure(aiRequest, unavailable), empty(aiRequest, noContent)]);
+      assert.equal(unavailable.statusCode, 503);
+      assert.equal(noContent.statusCode, 502);
+      assert.equal((await User.findById(user.id)).aiQuota.count, 1);
+    });
 
     const file = await File.create({
       createdBy: new mongoose.Types.ObjectId(), imageId: "test", url: "https://example.test/image",
@@ -119,7 +135,7 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
     }
     assert.equal(attempts, 2, "SMTP rejection should allow a fresh request");
 
-    await t.test("HTTP pagination, literal search, readiness and CORS", async () => {
+    await t.test("HTTP validation, upload limits, session errors and readiness", async (httpTest) => {
       const { createApp } = await import("../app.js");
       const { default: Category } = await import("../models/Category.js");
       const origin = "https://blog.example.test";
@@ -159,6 +175,35 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
         assert.equal(missing.status, 404);
         const wrongId = await fetch(base + "/api/v1/post/invalid", { headers });
         assert.equal(wrongId.status, 400);
+
+        const upload = (blob, filename) => {
+          const form = new FormData();
+          form.append("image", blob, filename);
+          return fetch(base + "/api/v1/file/upload", { method: "POST", headers, body: form });
+        };
+        const fakePng = await upload(new Blob(["plain text"], { type: "image/png" }), "wrong.png");
+        assert.equal(fakePng.status, 415);
+        const oversized = await upload(new Blob([Buffer.alloc(5 * 1024 * 1024 + 1)], { type: "image/png" }), "large.png");
+        assert.equal(oversized.status, 413);
+
+        const payload = { id: user.id, version: account.sessionVersion };
+        const refreshHeaders = { Cookie: "refreshToken=" + generateRefreshToken(payload) };
+        const lookup = httpTest.mock.method(User, "findById", () => ({
+          async select() { throw new Error("MongoDB temporarily unavailable"); },
+        }));
+        try {
+          const stopped = await fetch(base + "/api/v1/post", { headers });
+          assert.equal(stopped.status, 503);
+          const refreshDown = await fetch(base + "/api/v1/auth/refresh", { method: "POST", headers: refreshHeaders });
+          assert.equal(refreshDown.status, 503);
+          assert.equal(refreshDown.headers.get("set-cookie"), null);
+          const invalid = await fetch(base + "/api/v1/post", { headers: { Authorization: "Bearer invalid" } });
+          assert.equal(invalid.status, 401);
+        } finally {
+          lookup.mock.restore();
+        }
+        const recovered = await fetch(base + "/api/v1/auth/refresh", { method: "POST", headers: refreshHeaders });
+        assert.equal(recovered.status, 200);
 
         await User.updateOne({ _id: user._id }, { $set: { role: 1 } });
         const deleteUsedCategory = await fetch(base + "/api/v1/category/" + category.id, { method: "DELETE", headers });

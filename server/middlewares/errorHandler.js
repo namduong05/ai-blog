@@ -11,7 +11,8 @@ const errorHandler = (err, req, res, next) => {
       type: err.name,
     }));
   }
-  const message = code < 500 ? err.message : "Internal Server Error";
+  const message = code === 503 ? "Dịch vụ tạm thời gián đoạn. Vui lòng thử lại." :
+    code < 500 ? err.message : "Internal Server Error";
   res.status(code).json({
     code,
     status: false,
