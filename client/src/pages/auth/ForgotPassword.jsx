@@ -7,7 +7,6 @@ import { useState } from "react";
 import authStore from "../../store/authStore";
 
 const ForgotPassword = () => {
-  const [emailInput, setEmailInput] = useState("");
   const sendResetCode = authStore((state) => state.sendResetCode);
   const resetPassword = authStore((state) => state.resetPassword);
   const loading = authStore((state) => state.loading);
@@ -27,11 +26,11 @@ const ForgotPassword = () => {
 
   const onSendCodeSubmit = async (data) => {
     try {
-      await sendResetCode(data);
-      toast.success("The OTP code has been sent.!");
+      const response = await sendResetCode(data);
+      toast.info(response.message);
       setSavedEmail(data.email);
       setIsCodeSent(true);
-    } catch (err) {
+    } catch {
       toast.error(error || "Sending code failed!!!");
     }
   };
@@ -47,7 +46,7 @@ const ForgotPassword = () => {
       await resetPassword(payload);
       toast.success("Password changed successfully.!");
       navigate("/signin");
-    } catch (err) {
+    } catch {
       toast.error(error || "Incorrect or expired OTP code!");
     }
   };
@@ -91,7 +90,7 @@ const ForgotPassword = () => {
         // GIAI ĐOẠN 2: NHẬP CODE & PASS (ẨN HOÀN TOÀN INPUT EMAIL)
         <form onSubmit={resetForm.handleSubmit(onResetSubmit)}>
           <p className="text-green-600 mb-4 text-sm">
-            Mã OTP dã được gửi tới địa chỉ email: <strong>{savedEmail}</strong>
+            Kiểm tra hộp thư của <strong>{savedEmail}</strong> để lấy mã OTP nếu tài khoản đủ điều kiện.
           </p>
 
           <div className="mb-3">
@@ -127,6 +126,17 @@ const ForgotPassword = () => {
             className="bg-[#884413] hover:opacity-85 text-white p-2 rounded w-full mt-4"
           >
             {loading ? "Đang đổi mật khẩu..." : "Xác nhận thay đổi mật khẩu"}
+          </button>
+          <button
+            type="button"
+            className="mt-3 text-sm underline"
+            disabled={loading}
+            onClick={() => {
+              resetForm.reset();
+              setIsCodeSent(false);
+            }}
+          >
+            Gửi lại mã hoặc đổi email
           </button>
         </form>
       )}

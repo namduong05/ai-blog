@@ -1,5 +1,4 @@
 import { useState } from "react";
-import axios from "axios";
 import { toast } from "sonner";
 import api from "../../api/axios";
 
@@ -12,15 +11,14 @@ const AIGeneratorModal = ({ isOpen, onClose, onApplyContent }) => {
   const handleGenerate = async () => {
     setLoading(true);
     try {
-      const res = await api.post("/ai/generate-content", { topic });
+      const res = await api.post("/ai/generate-content", { topic }, { timeout: 45000 });
 
       const data = res.data.data;
 
       onApplyContent(data.html);
       onClose();
     } catch (err) {
-      toast.error("Có lỗi khi tạo nội dung!");
-      console.error(err);
+      toast.error(err.response?.data?.message || "Có lỗi khi tạo nội dung!");
     } finally {
       setLoading(false);
     }
@@ -30,6 +28,9 @@ const AIGeneratorModal = ({ isOpen, onClose, onApplyContent }) => {
     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
       <div className="bg-white p-6 rounded-2xl w-125">
         <h3 className="text-xl font-bold mb-4">Trợ lý viết bài AI</h3>
+        <p className="mb-3 text-sm text-gray-600">
+          Mở khóa khi bạn có 50 bài viết. Tối đa 4 lượt tạo nội dung mỗi ngày.
+        </p>
 
         <input
           type="text"

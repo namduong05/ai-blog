@@ -23,7 +23,7 @@
 
 ## Yêu cầu trước khi cài đặt
 
-- Node.js (v18+ recommended)
+- Node.js 22.12 trở lên
 - MongoDB (hoặc MongoDB Atlas)
 - Tài khoản Cloudinary để upload file
 - Khóa Google Gemini (GEMINI_API_KEY)
@@ -55,35 +55,23 @@ npm run dev
 
 Sau khi chạy, frontend mặc định sẽ ở `http://localhost:5173` và backend ở `http://localhost:5000` (hoặc port trong `process.env.PORT`).
 
+## Chạy MongoDB bằng Docker
+
+Sao chép `.env.example` thành `.env` ở thư mục gốc và thay mật khẩu mẫu bằng mật khẩu riêng. Sau đó chạy:
+
+```bash
+docker compose up -d mongo
+```
+
+Trong `server/.env`, đặt `CONNECTION_STRING=mongodb://blog_admin:YOUR_PASSWORD@127.0.0.1:27017/blog?authSource=admin`. Đổi tên người dùng và mật khẩu theo `.env` ở thư mục gốc. Nếu có ký tự đặc biệt trong thông tin đăng nhập, mã hóa chúng theo cú pháp URL. Compose chỉ mở cổng MongoDB trên localhost và lưu dữ liệu trong volume `mongo-data`.
+
+Mỗi tài khoản có thể tạo tối đa 4 bài mỗi ngày theo giờ Việt Nam. Khi lần đầu yêu cầu dùng AI, tài khoản có ít nhất 50 bài viết hiện có sẽ tự mở khóa. Quyền này được lưu trên tài khoản và có hạn mức riêng là 4 lượt gọi AI mỗi ngày.
+
 ## Biến môi trường
 
-Tạo file `.env` trong thư mục `server` với các biến tối thiểu sau:
+Sao chép `server/.env.example` thành `server/.env`. Backend cần `CONNECTION_STRING`, `JWT_ACCESS_TOKEN` và `JWT_REFRESH_TOKEN` để khởi động. Dùng hai JWT secret riêng. Điền khóa Cloudinary, Gemini và thông tin SMTP cho các tính năng tương ứng.
 
-- **CONNECTION_STRING**: Chuỗi kết nối MongoDB
-- **PORT**: Port cho server (mặc định 5000 nếu bỏ trống)
-- **CLOUD_NAME**: Cloudinary cloud name
-- **API_KEY**: Cloudinary API key
-- **API_SECRET**: Cloudinary API secret
-- **GEMINI_API_KEY**: Khóa Google Gemini (sử dụng `@google/genai`)
-- **JWT_ACCESS_TOKEN**: Secret cho access token
-- **JWT_REFRESH_TOKEN**: Secret cho refresh token
-- **EMAIL_USER**: Email dùng để gửi mail (nodemailer)
-- **EMAIL_PASS**: Mật khẩu / app password cho email
-
-Ví dụ `.env` (đặt giá trị tương ứng):
-
-```env
-CONNECTION_STRING=mongodb://...
-PORT=5000
-CLOUD_NAME=your_cloud_name
-API_KEY=your_cloudinary_key
-API_SECRET=your_cloudinary_secret
-GEMINI_API_KEY=your_gemini_key
-JWT_ACCESS_TOKEN=some_access_secret
-JWT_REFRESH_TOKEN=some_refresh_secret
-EMAIL_USER=youremail@gmail.com
-EMAIL_PASS=your_email_password
-```
+Trong môi trường phát triển, frontend gọi `/api/v1` qua proxy Vite tới `http://localhost:5000`. Nếu backend nghe cổng khác, sao chép `client/.env.example` thành `client/.env` và đặt `API_PROXY_TARGET` tương ứng.
 
 ## Các script chính
 
@@ -93,6 +81,8 @@ EMAIL_PASS=your_email_password
 
 - Backend: xem [server/package.json](server/package.json)
   - `npm run dev` — chạy server với `node --watch index.js`
+  - `npm start` — chạy backend khi triển khai.
+  - `npm test` — chạy kiểm thử. Đặt `BLOG_TEST_MONGODB_URI` để chạy thêm kiểm thử tích hợp; bộ test tự tạo và xóa một database tạm trên MongoDB được chỉ định.
 
 ## REST API chính (đường dẫn cơ bản)
 
@@ -124,10 +114,11 @@ Chi tiết hơn: xem cấu trúc đã có trong workspace.
 
 ## Triển khai
 
-- Build frontend: `cd client && npm run build`
-- Triển khai thư mục build lên hosting tĩnh (Netlify, Vercel, S3, ...)
-- Triển khai server lên VPS/Heroku/Render với các biến môi trường đã cấu hình.
+1. Trong `client`, chạy `npm ci` và `npm run build`. Phục vụ `client/dist` qua HTTPS. Cấu hình các URL giao diện như `/posts/123` trả về `index.html` để React Router xử lý.
+2. Trong `server`, chạy `npm ci --omit=dev` và `npm start` với `NODE_ENV=production`, `PORT` và các biến bảo mật được cấp lúc chạy. Backend chỉ nhận kết nối sau khi MongoDB sẵn sàng.
+3. Trên cùng tên miền HTTPS, chuyển tiếp `/api/` tới Express và giữ nguyên đường dẫn. Nếu có đúng một reverse proxy đứng trước Express và cổng backend chỉ mở cho proxy, đặt `TRUST_PROXY_HOPS=1` để giới hạn tần suất dùng IP khách đúng. Nếu frontend và API dùng hai origin cùng site, đặt `VITE_API_BASE_URL` trước khi build (ví dụ `https://api.example.com/api/v1`) và thêm origin frontend chính xác vào `CLIENT_ORIGINS` trên server. Có thể khai báo nhiều origin bằng dấu phẩy. Refresh cookie hiện dùng `SameSite=Lax` nên cấu hình khác site cần thay đổi cơ chế cookie.
+4. Dùng `GET /healthz` trên backend để kiểm tra readiness. Endpoint trả 200 khi MongoDB đã kết nối và 503 khi chưa sẵn sàng. Lên lịch sao lưu trên máy chủ MongoDB hoặc bật dịch vụ sao lưu của nhà cung cấp và kiểm tra phục hồi trên database riêng.
 
-## Góp ý & Phát triển
+API liệt kê bài viết và danh mục mặc định trả 10 mục mỗi trang, hỗ trợ tối đa 50 mục mỗi lần. Khi nhiều bản ghi có cùng thời điểm cập nhật, thứ tự được xác định thêm theo ID. Giá trị tìm kiếm được hiểu là văn bản và giới hạn 100 ký tự.
 
-- Cần thêm: tests, CI, triển khai production-ready (PM2/pm2-runtime, logging), rate limiting, validation chặt chẽ hơn.
+GitHub Actions chạy lint, build frontend và kiểm thử backend với MongoDB. Các dịch vụ Cloudinary, Gemini và SMTP không tham gia bộ kiểm thử CI.

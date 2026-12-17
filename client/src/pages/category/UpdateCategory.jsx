@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router";
-import CategoryForm from "../../components/CategoryForm";
+import CategoryForm from "../../components/forms/CategoryForm";
 import categoryStore from "../../store/categoryStore";
 import { useParams } from "react-router";
 import { useState, useEffect } from "react";
@@ -10,7 +10,6 @@ const UpdateCategory = () => {
   const navigate = useNavigate();
 
   const getCategoryById = categoryStore((state) => state.getCategoryById);
-  const error = categoryStore((state) => state.error);
 
   const [category, setCategory] = useState(null);
 
@@ -20,11 +19,11 @@ const UpdateCategory = () => {
         const response = await getCategoryById(id);
         setCategory(response?.category);
       } catch (err) {
-        toast.error(error || "Fetch failed!!!");
+        toast.error(err.response?.data?.message || "Fetch failed!!!");
       }
     };
     fetchData();
-  }, [id]);
+  }, [id, getCategoryById]);
 
   return (
     <div className="w-full">

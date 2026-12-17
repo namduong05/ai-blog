@@ -1,7 +1,7 @@
+import { SignInSchema } from "../../schema";
 import { Link } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { SignUpSchema, SignInSchema } from "../../schema";
 import authStore from "../../store/authStore";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -31,7 +31,7 @@ const SignIn = () => {
       const response = await signIn(reqBody);
       toast.success(response?.message || "Sign in success!");
       navigate("/");
-    } catch (err) {
+    } catch {
       toast.error(error || "Sign in failed!!");
     }
   };

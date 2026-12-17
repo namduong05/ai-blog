@@ -1,14 +1,10 @@
-import { useForm, Controller } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { postSchema } from "../../schema";
 import categoryStore from "../../store/categoryStore";
-import postStore from "../../store/postStore";
 import TipTapEditor from "../common/TipTapEditor";
-import { toast } from "sonner";
-import { useNavigate } from "react-router";
 import { useEffect, useState } from "react";
 import AIGeneratorModal from "./AIGeneratorModal";
-import authStore from "../../store/authStore";
 
 const PostForm = ({
   initialValues,
@@ -18,16 +14,14 @@ const PostForm = ({
 }) => {
   const [isAiOpen, setIsAiOpen] = useState(false);
 
-  const categories = categoryStore((state) => state.categories);
+  const categories = categoryStore((state) => state.options);
   const getAllCategories = categoryStore((state) => state.getAllCategories);
-  const user = authStore((state) => state.user);
-
-  console.log(user);
-
-  const navigate = useNavigate();
-
   useEffect(() => {
-    getAllCategories();
+    const controller = new AbortController();
+    getAllCategories(controller.signal).catch((error) => {
+      if (!controller.signal.aborted) console.error("Không tải được danh mục:", error.code);
+    });
+    return () => controller.abort();
   }, [getAllCategories]);
 
   const {
@@ -35,7 +29,8 @@ const PostForm = ({
     control,
     handleSubmit,
     reset,
-    watch,
+    setValue,
+    resetField,
     formState: { errors },
   } = useForm({
     resolver: zodResolver(postSchema),
@@ -47,23 +42,20 @@ const PostForm = ({
     },
   });
 
-  const file = watch("file");
+  const file = useWatch({ control, name: "file" });
 
   useEffect(() => {
     if (initialValues) {
       reset({
         title: initialValues.title,
         desc: initialValues.desc || "",
-        category: initialValues.category._id,
+        category: initialValues.category?._id ?? "",
       });
     }
   }, [initialValues, reset]);
 
   const handleApplyContent = (content) => {
-    reset({
-      ...watch(),
-      desc: content,
-    });
+    setValue("desc", content, { shouldDirty: true, shouldValidate: true });
   };
 
   return (
@@ -98,7 +90,7 @@ const PostForm = ({
           {file && file.length > 0 && (
             <button
               type="button"
-              onClick={() => reset({ file: null })}
+              onClick={() => resetField("file")}
               className="bg-red-500 hover:bg-red-600 text-white mt-2 border border-red-500 p-1 rounded-sm cursor-pointer"
             >
               Xóa tệp

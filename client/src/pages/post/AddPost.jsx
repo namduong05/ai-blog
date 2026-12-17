@@ -11,11 +11,11 @@ const AddPost = () => {
 
   const handleSubmit = async (data) => {
     try {
-      const response = await createPost(data);
+      await createPost(data);
       toast.success("Đăng bài thành công!");
       navigate("/posts");
     } catch (err) {
-      toast.error("Có lỗi khi đăng bài!");
+      toast.error(err.response?.data?.message || "Có lỗi khi đăng bài!");
     }
   };
 

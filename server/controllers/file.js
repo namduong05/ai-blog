@@ -1,3 +1,4 @@
+import Post from "../models/Post.js";
 import streamUpload from "../utils/streamUpload.js";
 import File from "../models/File.js";
 import cloudinary from "../config/cloudinary.js";
@@ -29,7 +30,16 @@ const uploadFile = async (req, res, next) => {
       imageId: publicId,
       createdBy: req.user.id,
     });
-    await newFile.save();
+    try {
+      await newFile.save();
+    } catch (error) {
+      try {
+        await cloudinary.uploader.destroy(publicId);
+      } catch (cleanupError) {
+        console.error(JSON.stringify({ event: "upload_cleanup_failed", type: cleanupError.name }));
+      }
+      throw error;
+    }
 
     res.status(200).json({
       message: "Upload success",
@@ -42,13 +52,21 @@ const uploadFile = async (req, res, next) => {
 
 const deleteFile = async (req, res, next) => {
   try {
-    const { fileId, imageId } = req.body;
-
-    await Promise.all([
-      cloudinary.uploader.destroy(imageId),
-      File.findByIdAndDelete(fileId),
-      User.findOneAndUpdate({ profilePic: fileId }, { profilePic: null }),
-    ]);
+    const { fileId } = req.validated.body;
+    const file = await File.findById(fileId);
+    if (!file) return res.status(404).json({ message: "Không tìm thấy ảnh." });
+    if (!file.createdBy.equals(req.user.id) && req.user.role !== 1) {
+      return res.status(403).json({ message: "Bạn không có quyền xóa ảnh này." });
+    }
+    if (await Post.exists({ file: fileId })) {
+      return res.status(409).json({ message: "Ảnh vẫn đang được bài viết sử dụng." });
+    }
+    const result = await cloudinary.uploader.destroy(file.imageId);
+    if (!["ok", "not found"].includes(result.result)) {
+      return res.status(502).json({ message: "Không thể xóa ảnh trên Cloudinary." });
+    }
+    await User.updateMany({ profilePic: fileId }, { $unset: { profilePic: 1 } });
+    await file.deleteOne();
 
     res.status(200).json({
       message: "File deleted successfully",

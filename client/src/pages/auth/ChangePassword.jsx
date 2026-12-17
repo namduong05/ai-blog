@@ -34,7 +34,7 @@ const ChangePassword = () => {
         currentPassword: "",
         newPassword: "",
       });
-    } catch (err) {
+    } catch {
       toast.error(error || "Password change failed.");
     }
   };

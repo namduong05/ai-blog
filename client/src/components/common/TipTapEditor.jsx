@@ -5,7 +5,7 @@ import { TextStyleKit } from "@tiptap/extension-text-style";
 import { useEffect } from "react";
 import { MenuBar } from "../forms/MenuBar";
 
-const TipTapEditor = ({ value, onChange, placeholder }) => {
+const TipTapEditor = ({ value, onChange }) => {
   const editor = useEditor({
     extensions: [StarterKit, TextStyleKit],
     content: value || "", // Dữ liệu HTML ban đầu (khi Sửa bài viết)

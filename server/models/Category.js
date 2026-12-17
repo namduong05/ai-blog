@@ -20,6 +20,8 @@ const categorySchema = new mongoose.Schema(
   },
 );
 
+categorySchema.index({ updatedAt: -1, _id: -1 });
+
 const Category = mongoose.model("Category", categorySchema);
 
 export default Category;

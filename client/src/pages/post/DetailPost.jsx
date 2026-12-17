@@ -1,11 +1,10 @@
-import { Link, useNavigate, useParams } from "react-router";
+import { useNavigate, useParams } from "react-router";
 import postStore from "../../store/postStore";
 import authStore from "../../store/authStore";
-import { useState, useEffect } from "react";
+import { usePost } from "../../hooks/usePost";
+import PostLoadState from "../../components/common/PostLoadState";
 import { formatDateVN } from "../../utils/formatDateVN";
 import { toast } from "sonner";
-import { Heart } from "lucide-react";
-import Skeleton from "../../components/common/Skeleton";
 import DOMPurify from "isomorphic-dompurify";
 
 const DetailPost = () => {
@@ -13,25 +12,10 @@ const DetailPost = () => {
   const navigate = useNavigate();
   const user = authStore((state) => state.user);
 
-  const getPostById = postStore((state) => state.getPostById);
   const deletePost = postStore((state) => state.deletePost);
   const loading = postStore((state) => state.loading);
-  const error = postStore((state) => state.error);
 
-  const [post, setPost] = useState(null);
-
-  useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const response = await getPostById(id);
-        console.log(response);
-        setPost(response.post);
-      } catch (err) {
-        toast.error(error || "Get post failed!");
-      }
-    };
-    fetchData();
-  }, [id]);
+  const { post, error, missing, retry } = usePost(id);
 
   const handleDelete = async (id) => {
     if (confirm("Are you sure you want to delete it?")) {
@@ -40,12 +24,12 @@ const DetailPost = () => {
         toast.success(response?.message || "Delete success!");
         navigate("/posts");
       } catch (err) {
-        toast.error(error || "Delete failed!!!");
+        toast.error(err.response?.data?.message || "Delete failed!!!");
       }
     }
   };
 
-  if (loading || !post) return <Skeleton />;
+  if (!post) return <PostLoadState error={error} missing={missing} retry={retry} />;
 
   return (
     <div>
@@ -65,6 +49,7 @@ const DetailPost = () => {
           </button>
           <button
             onClick={() => handleDelete(post._id)}
+            disabled={loading}
             className="bg-gray-300 hover:bg-gray-400 rounded-xl p-2 mt-2"
           >
             Xóa bài viết
@@ -104,10 +89,6 @@ const DetailPost = () => {
           }}
         />
 
-        <button className="flex gap-1 bg-white p-2 rounded-xl border border-gray-300 cursor-pointer mx-auto">
-          <Heart />
-          <span>125 yêu thích</span>
-        </button>
       </div>
     </div>
   );

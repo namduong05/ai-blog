@@ -1,3 +1,6 @@
+import { literalSearch } from "../utils/search.js";
+import { cleanPostHtml } from "../utils/cleanPostHtml.js";
+import { reserveDailySlot, releaseDailySlot } from "../utils/dailyQuota.js";
 import Post from "../models/Post.js";
 import File from "../models/File.js";
 import Category from "../models/Category.js";
@@ -8,7 +11,7 @@ const addPost = async (req, res, next) => {
     const userId = req.user.id;
 
     if (file) {
-      const existFile = await File.findById(file);
+      const existFile = await File.findOne({ _id: file, createdBy: userId });
       if (!existFile) {
         return res.status(400).json({
           code: 400,
@@ -31,13 +34,20 @@ const addPost = async (req, res, next) => {
 
     const newPost = new Post({
       title,
-      desc,
+      desc: desc === undefined ? undefined : cleanPostHtml(desc),
       file,
       category,
       updatedBy: userId,
     });
 
-    await newPost.save();
+    const day = await reserveDailySlot(userId, "postQuota", 4);
+    if (!day) return res.status(429).json({ message: "Mỗi ngày bạn chỉ có thể tạo 4 bài viết." });
+    try {
+      await newPost.save();
+    } catch (error) {
+      await releaseDailySlot(userId, "postQuota", day);
+      throw error;
+    }
 
     res.status(201).json({
       code: 201,
@@ -57,7 +67,7 @@ const updatePost = async (req, res, next) => {
     const userId = req.user.id;
 
     if (file) {
-      const existFile = await File.findById(file);
+      const existFile = await File.findOne({ _id: file, createdBy: userId });
       if (!existFile) {
         return res.status(400).json({
           code: 400,
@@ -96,7 +106,7 @@ const updatePost = async (req, res, next) => {
     }
 
     updatedPost.title = title ? title : updatedPost.title;
-    updatedPost.desc = desc ? desc : updatedPost.desc;
+    updatedPost.desc = desc !== undefined ? cleanPostHtml(desc) : updatedPost.desc;
     updatedPost.file = file ? file : updatedPost.file;
     updatedPost.category = category ? category : updatedPost.category;
     await updatedPost.save();
@@ -147,106 +157,43 @@ const deletePost = async (req, res, next) => {
   }
 };
 
-const getPosts = async (req, res, next) => {
+const listPosts = async (req, res, next, onlyMine = false) => {
   try {
-    const { q, size, page, category } = req.query;
-    let query = {};
+    const { q, size, page, category } = req.validated.query;
+    const filter = onlyMine ? { updatedBy: req.user.id } : {};
+    if (q) filter.title = literalSearch(q);
+    if (category) filter.category = category;
 
-    const sizeParsed = parseInt(size, 10);
-    const pageParsed = parseInt(page, 10);
-
-    const sizeNum = sizeParsed > 0 ? sizeParsed : 10;
-    const pageNum = pageParsed > 0 ? pageParsed : 1;
-    const skip = (pageNum - 1) * sizeNum;
-
-    if (q) {
-      const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-      const search = new RegExp(escapeRegex(q), "i");
-      query.$or = [{ title: search }];
+    const query = Post.find(filter, { desc: 0 })
+      .sort({ updatedAt: -1, _id: -1 })
+      .skip((page - 1) * size)
+      .limit(size)
+      .populate("file", "url")
+      .populate("category", "title")
+      .lean();
+    if (!onlyMine) {
+      query.populate({ path: "updatedBy", select: "name profilePic", populate: { path: "profilePic", select: "url" } });
     }
-    if (category) {
-      query.category = category;
-    }
-
-    const [totalDocs, posts] = await Promise.all([
-      Post.countDocuments(query),
-      Post.find(query)
-        .populate(
-          "updatedBy",
-          "-password -verificationCode -forgotPasswordCode",
-        )
-        .populate("file")
-        .populate("category")
-        .skip(skip)
-        .limit(sizeNum)
-        .sort({ updatedAt: -1 }),
-    ]);
-
-    const totalPages = Math.ceil(totalDocs / sizeNum);
-
-    res.status(200).json({
+    const [totalDocs, posts] = await Promise.all([Post.countDocuments(filter), query]);
+    res.json({
       code: 200,
       status: true,
       message: "Posts retrieved successfully",
-      data: { posts, totalDocs, totalPages },
+      data: { posts, totalDocs, totalPages: Math.ceil(totalDocs / size), page, size },
     });
   } catch (error) {
     next(error);
   }
 };
 
-const getMyPosts = async (req, res, next) => {
-  try {
-    const userId = req.user.id;
-    const { q, size, page, category } = req.query;
-    let query = { updatedBy: userId };
-
-    const sizeParsed = parseInt(size, 10);
-    const pageParsed = parseInt(page, 10);
-
-    const sizeNum = sizeParsed > 0 ? sizeParsed : 10;
-    const pageNum = pageParsed > 0 ? pageParsed : 1;
-    const skip = (pageNum - 1) * sizeNum;
-
-    if (q) {
-      const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-      const search = new RegExp(escapeRegex(q), "i");
-      query.$or = [{ title: search }];
-    }
-    if (category) {
-      query.category = category;
-    }
-
-    const [totalDocs, posts] = await Promise.all([
-      Post.countDocuments(query),
-      Post.find(query)
-        .populate("file")
-        .populate("category")
-        .skip(skip)
-        .limit(sizeNum)
-        .sort({ updatedAt: -1 }),
-    ]);
-
-    const totalPages = Math.ceil(totalDocs / sizeNum);
-
-    res.status(200).json({
-      code: 200,
-      status: true,
-      message: "Posts retrieved successfully",
-      data: { posts, totalDocs, totalPages },
-    });
-  } catch (error) {
-    next(error);
-  }
-};
+const getPosts = (req, res, next) => listPosts(req, res, next);
+const getMyPosts = (req, res, next) => listPosts(req, res, next, true);
 
 const getPostById = async (req, res, next) => {
   try {
     const { id } = req.validated.params;
     const post = await Post.findById(id)
-      .populate("updatedBy", "-password -verificationCode -forgotPasswordCode")
+      .populate("updatedBy", "name")
       .populate("file")
       .populate("category");
     if (!post) {

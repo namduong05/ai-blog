@@ -2,10 +2,10 @@ import { Link, useNavigate } from "react-router";
 import postStore from "../../store/postStore";
 import categoryStore from "../../store/categoryStore";
 import { useState, useEffect } from "react";
-import { toast } from "sonner";
 import { useDebounce } from "../../hooks/useDebounce";
 import { NotebookPen, Search } from "lucide-react";
 import Skeleton from "../../components/common/Skeleton";
+import { getPaginationItems } from "../../utils/getPaginationItems";
 
 const PostList = () => {
   const posts = postStore((state) => state.posts);
@@ -13,7 +13,7 @@ const PostList = () => {
   const loading = postStore((state) => state.loading);
   const error = postStore((state) => state.error);
 
-  const categories = categoryStore((state) => state.categories);
+  const categories = categoryStore((state) => state.options);
   const getAllCategories = categoryStore((state) => state.getAllCategories);
 
   const navigate = useNavigate();
@@ -22,52 +22,43 @@ const PostList = () => {
   const [searchByCategory, setSearchByCategory] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
-  const [pageCount, setPageCount] = useState([]);
+  const [reload, setReload] = useState(0);
 
   const debouncedSearch = useDebounce(search, 500);
+  const pageCount = getPaginationItems(page, totalPages);
 
   useEffect(() => {
-    getAllCategories();
+    const controller = new AbortController();
+    getAllCategories(controller.signal).catch((error) => {
+      if (!controller.signal.aborted) console.error("Không tải được danh mục:", error.code);
+    });
+    return () => controller.abort();
   }, [getAllCategories]);
 
   useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch]);
+    if (search !== debouncedSearch) return;
 
-  useEffect(() => {
+    const controller = new AbortController();
     const fetchData = async () => {
       try {
         const response = await getMyPosts(
           page,
           debouncedSearch,
           searchByCategory,
+          controller.signal,
         );
-        console.log(response, response?.data?.totalPages);
-        setTotalPages(response?.data?.totalPages || 0);
-      } catch (err) {
-        toast.error(error || "Fetch posts failed!!");
+        if (controller.signal.aborted) return;
+        const pages = response.data.totalPages;
+        setTotalPages(pages);
+        if (page > Math.max(1, pages)) setPage(Math.max(1, pages));
+      } catch {
+        // The store exposes request errors for the retry control below.
       }
     };
     fetchData();
-  }, [page, debouncedSearch, searchByCategory]);
+    return () => controller.abort();
+  }, [getMyPosts, page, search, debouncedSearch, searchByCategory, reload]);
 
-  useEffect(() => {
-    if (totalPages > 0) {
-      if (totalPages <= 5) {
-        setPageCount([1, 2, 3, 4, 5].filter((p) => p <= totalPages));
-      } else {
-        if (page <= 3) {
-          setPageCount([1, 2, 3, "...", totalPages]);
-        } else if (page >= totalPages - 2) {
-          setPageCount([1, "...", totalPages - 2, totalPages - 1, totalPages]);
-        } else {
-          setPageCount([1, "...", page - 1, page, page + 1, "...", totalPages]);
-        }
-      }
-    } else {
-      setPageCount([]);
-    }
-  }, [page, totalPages]);
 
   return (
     <div className="w-3/4 mx-auto pt-2">
@@ -91,14 +82,21 @@ const PostList = () => {
             type="text"
             className="w-full pl-9 py-2 outline-[#884413] rounded-xl bg-white"
             placeholder="Enter post title"
-            onChange={(e) => setSearch(e.target.value)}
+            maxLength={100}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
           />
         </div>
         <div>
           <select
             className="border border-gray-300 rounded-xl px-3 py-2 w-full bg-white outline-[#884413]"
             value={searchByCategory}
-            onChange={(e) => setSearchByCategory(e.target.value)}
+            onChange={(e) => {
+              setSearchByCategory(e.target.value);
+              setPage(1);
+            }}
           >
             <option value="">Tất cả</option>
             {categories.map((category) => (
@@ -110,6 +108,15 @@ const PostList = () => {
         </div>
       </div>
 
+      {error && !loading && (
+        <p role="alert" className="mb-4">
+          {error}{" "}
+          <button type="button" className="underline" onClick={() => setReload((value) => value + 1)}>
+            Thử lại
+          </button>
+        </p>
+      )}
+
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {loading ? (
           <>
@@ -117,7 +124,7 @@ const PostList = () => {
             <Skeleton />
             <Skeleton />
           </>
-        ) : posts.length === 0 ? (
+        ) : error ? null : posts.length === 0 ? (
           "Không có dữ liệu hiển thị!"
         ) : (
           posts.map((post) => (
@@ -139,11 +146,11 @@ const PostList = () => {
         )}
       </div>
 
-      {pageCount.length > 0 && (
+      {pageCount.length > 0 && !error && (
         <div className="mt-4">
           <button
             className="bg-gray-500 p-2 rounded-xl text-white mr-2"
-            onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
+            onClick={() => setPage(Math.max(page - 1, 1))}
             disabled={page === 1 || loading}
           >
             Trước
@@ -159,7 +166,7 @@ const PostList = () => {
             </button>
           ))}
           <button
-            onClick={() => setPage((prev) => Math.min(prev + 1, totalPages))}
+            onClick={() => setPage(Math.min(page + 1, totalPages))}
             disabled={page === totalPages || loading}
             className="bg-gray-500 p-2 rounded-xl text-white ml-2"
           >

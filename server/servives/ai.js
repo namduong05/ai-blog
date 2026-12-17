@@ -1,24 +1,31 @@
-import "dotenv/config";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, Type } from "@google/genai";
 
-if (!process.env.GEMINI_API_KEY) {
-  throw new Error("Thiếu GEMINI_API_KEY trong .env");
-}
-
-const genAI = new GoogleGenAI({
-  apiKey: process.env.GEMINI_API_KEY,
-});
+let genAI;
 
 const generateContentAI = async (topic) => {
   try {
-    const prompt = `Viết blog về "${topic}", trả về dạng HTML`;
+    genAI ??= new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+    const prompt = `Viết nội dung bài blog tiếng Việt về chủ đề "${topic}".
+Trường html chỉ chứa phần nội dung bài viết dưới dạng HTML, dùng tiêu đề, đoạn văn và danh sách khi phù hợp.
+Không dùng Markdown, hàng rào mã, lời dẫn về yêu cầu hoặc thẻ html, head, body.`;
 
     const response = await genAI.models.generateContent({
       model: "gemini-2.5-flash",
       contents: prompt,
+      config: {
+        httpOptions: { timeout: 30000 },
+        maxOutputTokens: 4096,
+        responseMimeType: "application/json",
+        responseSchema: {
+          type: Type.OBJECT,
+          properties: { html: { type: Type.STRING } },
+          required: ["html"],
+        },
+      },
     });
 
-    const responseHTML = response.text.trim();
+    const result = response.text ? JSON.parse(response.text) : null;
+    const responseHTML = typeof result?.html === "string" ? result.html.trim() : "";
 
     if (!responseHTML) {
       throw new Error("Không có nội dung!");
@@ -26,7 +33,7 @@ const generateContentAI = async (topic) => {
 
     return responseHTML;
   } catch (error) {
-    console.error("Generate HTML error:", error);
+    console.error(JSON.stringify({ event: "gemini_request_failed", type: error.name, status: error.status }));
     throw error;
   }
 };

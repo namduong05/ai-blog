@@ -5,6 +5,7 @@ import { useState, useEffect } from "react";
 import { toast } from "sonner";
 import { useDebounce } from "../../hooks/useDebounce";
 import { Search, SquarePen, Trash } from "lucide-react";
+import { getPaginationItems } from "../../utils/getPaginationItems";
 
 const CategoryList = () => {
   const categories = categoryStore((state) => state.categories);
@@ -16,51 +17,40 @@ const CategoryList = () => {
 
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(0);
-  const [pageCount, setPageCount] = useState([]);
+  const [reload, setReload] = useState(0);
   const [search, setSearch] = useState("");
 
   const debouncedSearch = useDebounce(search, 500);
+  const pageCount = getPaginationItems(page, totalPages);
 
   useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch]);
+    if (search !== debouncedSearch) return;
 
-  useEffect(() => {
+    const controller = new AbortController();
     const fetchData = async () => {
       try {
-        const response = await getCategories(page, debouncedSearch);
-        console.log(response);
-        setTotalPages(response?.data?.totalPages || 0);
-      } catch (err) {
-        toast.error(error);
+        const response = await getCategories(page, debouncedSearch, controller.signal);
+        if (controller.signal.aborted) return;
+        const pages = response.data.totalPages;
+        setTotalPages(pages);
+        if (page > Math.max(1, pages)) setPage(Math.max(1, pages));
+      } catch {
+        // The store exposes request errors for the retry control below.
       }
     };
     fetchData();
-  }, [page, debouncedSearch]);
+    return () => controller.abort();
+  }, [getCategories, page, search, debouncedSearch, reload]);
 
-  useEffect(() => {
-    if (totalPages > 0) {
-      if (totalPages <= 5) {
-        setPageCount([1, 2, 3, 4, 5].filter((p) => p <= totalPages));
-      } else {
-        if (page <= 3) {
-          setPageCount([1, 2, 3, "...", totalPages]);
-        } else if (page >= totalPages - 2) {
-          setPageCount([1, "...", totalPages - 2, totalPages - 1, totalPages]);
-        } else {
-          setPageCount([1, "...", page - 1, page, page + 1, "...", totalPages]);
-        }
-      }
-    }
-  }, [page, totalPages]);
 
   const handleDelete = async (id) => {
     if (confirm("Are you sure you want to delete it?")) {
       try {
         const response = await deleteCategory(id);
         toast.success(response?.message || "Delete success!");
+        setReload((value) => value + 1);
       } catch (err) {
-        toast.error(error || "Delete failed!!!");
+        toast.error(err.response?.data?.message || "Delete failed!!!");
       }
     }
   };
@@ -87,9 +77,22 @@ const CategoryList = () => {
           type="text"
           className="w-full pl-9 py-2 outline-[#884413] rounded-xl"
           placeholder="Enter category"
-          onChange={(e) => setSearch(e.target.value)}
+          maxLength={100}
+          onChange={(e) => {
+            setSearch(e.target.value);
+            setPage(1);
+          }}
         />
       </div>
+
+      {error && !loading && (
+        <p role="alert" className="mb-4">
+          {error}{" "}
+          <button type="button" className="underline" onClick={() => setReload((value) => value + 1)}>
+            Thử lại
+          </button>
+        </p>
+      )}
 
       <table className="w-full">
         <thead>
@@ -108,7 +111,7 @@ const CategoryList = () => {
                 Đang tải...
               </td>
             </tr>
-          ) : categories.length === 0 ? (
+          ) : error ? null : categories.length === 0 ? (
             <tr>
               <td colSpan={5} className="text-center">
                 Không có dữ liệu để hiển thị!
@@ -141,11 +144,11 @@ const CategoryList = () => {
         </tbody>
       </table>
 
-      {pageCount.length > 0 && !loading && (
+      {pageCount.length > 0 && !loading && !error && (
         <div className="mt-4">
           <button
             className="bg-gray-500 p-2 rounded-xl text-white mr-2"
-            onClick={() => setPage((prev) => Math.max(prev - 1, 1))}
+            onClick={() => setPage(Math.max(page - 1, 1))}
             disabled={page === 1}
           >
             Trước
@@ -161,7 +164,7 @@ const CategoryList = () => {
             </button>
           ))}
           <button
-            onClick={() => setPage((prev) => Math.min(prev + 1, totalPages))}
+            onClick={() => setPage(Math.min(page + 1, totalPages))}
             disabled={page === totalPages}
             className="bg-gray-500 p-2 rounded-xl text-white ml-2"
           >

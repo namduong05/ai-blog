@@ -1,0 +1,190 @@
+import assert from "node:assert/strict";
+import { createHmac, randomUUID } from "node:crypto";
+import { test } from "node:test";
+import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
+import mongoose from "mongoose";
+import nodemailer from "nodemailer";
+import { cleanPostHtml } from "../utils/cleanPostHtml.js";
+import { loadRuntimeConfig, validateRequiredEnv } from "../config/runtime.js";
+
+test("post HTML preserves paragraphs and filters unsafe HTML", () => {
+  assert.equal(cleanPostHtml('<p onclick="bad()">Hi</p><script>bad()</script>'), "<p>Hi</p>");
+  assert.equal(cleanPostHtml('<a href="javascript:bad()">link</a>'), "<a>link</a>");
+});
+
+test("deployment configuration rejects invalid origins, ports and shared secrets", () => {
+  assert.deepEqual(loadRuntimeConfig({
+    NODE_ENV: "production", PORT: "8080", CLIENT_ORIGINS: "https://blog.example.test", TRUST_PROXY_HOPS: "1",
+  }), { port: 8080, origins: ["https://blog.example.test"], proxyHops: 1 });
+  assert.throws(() => loadRuntimeConfig({ CLIENT_ORIGINS: "https://blog.example.test/path" }), /CLIENT_ORIGINS/);
+  assert.throws(() => loadRuntimeConfig({ PORT: "65536" }), /PORT/);
+  assert.throws(() => validateRequiredEnv({ CONNECTION_STRING: "mongodb://localhost", JWT_ACCESS_TOKEN: "same", JWT_REFRESH_TOKEN: "same" }), /different/);
+});
+
+function response() {
+  return {
+    statusCode: 200,
+    status(code) { this.statusCode = code; return this; },
+    json(body) { this.body = body; return this; },
+    clearCookie() {},
+  };
+}
+
+const db = process.env.BLOG_TEST_MONGODB_URI;
+test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db }, async (t) => {
+  process.env.GEMINI_API_KEY ||= "test-no-network";
+  process.env.JWT_REFRESH_TOKEN = randomUUID();
+  process.env.JWT_ACCESS_TOKEN = randomUUID();
+  const { default: User } = await import("../models/User.js");
+  const { default: Post } = await import("../models/Post.js");
+  const { default: File } = await import("../models/File.js");
+  const { addPost } = await import("../controllers/post.js");
+  const { deleteFile } = await import("../controllers/file.js");
+  const { forgotPassword, resetPassword } = await import("../controllers/auth.js");
+  const { isAuth } = await import("../middlewares/auth.js");
+  const { generateAccessToken } = await import("../utils/jwt.js");
+  const { createContentByAI } = await import("../controllers/ai.js");
+  const { reserveDailySlot } = await import("../utils/dailyQuota.js");
+  await mongoose.connect(db, { dbName: "blog_test_" + randomUUID(), serverSelectionTimeoutMS: 5000 });
+  const fail = (error) => { throw error; };
+  try {
+    const user = await User.create({ name: "Test", email: "test@example.test", password: "seeded" });
+    const identity = { id: String(user._id), role: 2 };
+    const results = await Promise.all(Array.from({ length: 8 }, async () => {
+      const res = response();
+      await addPost({ user: identity, validated: { body: { title: "Test" } } }, res, fail);
+      return res.statusCode;
+    }));
+    assert.equal(results.filter((code) => code === 201).length, 4);
+    assert.equal(results.filter((code) => code === 429).length, 4);
+    await Post.deleteOne({ updatedBy: user._id });
+    const quotaRes = response();
+    await addPost({ user: identity, validated: { body: { title: "Test" } } }, quotaRes, fail);
+    assert.equal(quotaRes.statusCode, 429);
+
+    const aiRequest = { user: identity, validated: { body: { topic: "Kiểm thử" } } };
+    const locked = response();
+    await createContentByAI(aiRequest, locked);
+    assert.equal(locked.statusCode, 403);
+    await Post.insertMany(Array.from({ length: 47 }, () => ({ title: "Seed", updatedBy: user._id })));
+    for (let i = 0; i < 4; i++) assert.ok(await reserveDailySlot(user._id, "aiQuota", 4));
+    const limited = response();
+    await createContentByAI(aiRequest, limited);
+    assert.equal(limited.statusCode, 429);
+    assert.ok(await User.exists({ _id: user._id, aiUnlocked: true }));
+
+    const file = await File.create({
+      createdBy: new mongoose.Types.ObjectId(), imageId: "test", url: "https://example.test/image",
+    });
+    const denied = response();
+    await deleteFile({ user: identity, validated: { body: { fileId: file.id } } }, denied, fail);
+    assert.equal(denied.statusCode, 403);
+    assert.ok(await File.exists({ _id: file._id }));
+
+    const code = "012345";
+    const hash = createHmac("sha256", process.env.JWT_REFRESH_TOKEN)
+      .update(JSON.stringify([user.email, "resetChallenge", code])).digest("hex");
+    await User.updateOne({ _id: user._id }, {
+      $set: { resetChallenge: { hash, sentAt: new Date(), expiresAt: new Date(Date.now() + 60_000), attempts: 0 } },
+    });
+    const token = generateAccessToken({ id: user.id, version: 0 });
+    const resetRequest = { validated: { body: { email: user.email, code, newPassword: "New-password-123" } } };
+    const resetResults = await Promise.all([response(), response()].map(async (res) => {
+      await resetPassword(resetRequest, res, fail);
+      return res.statusCode;
+    }));
+    assert.deepEqual(resetResults.sort(), [200, 400]);
+    const revoked = response();
+    await isAuth({ headers: { authorization: "Bearer " + token } }, revoked, () => assert.fail("Old token worked"));
+    assert.equal(revoked.statusCode, 401);
+
+    let attempts = 0;
+    t.mock.method(nodemailer, "createTransport", () => ({
+      async sendMail() {
+        attempts++;
+        throw Object.assign(new Error("SMTP test rejection"), { code: "EAUTH", responseCode: 535 });
+      },
+    }));
+    const issueRequest = { validated: { body: { email: user.email } } };
+    for (let i = 0; i < 2; i++) {
+      const reply = response();
+      await forgotPassword(issueRequest, reply, fail);
+      assert.equal(reply.statusCode, 200);
+      for (let wait = 0; wait < 40; wait++) {
+        if (!await User.exists({ _id: user._id, resetChallenge: { $exists: true } })) break;
+        await delay(25);
+      }
+      assert.equal(await User.exists({ _id: user._id, resetChallenge: { $exists: true } }), null);
+    }
+    assert.equal(attempts, 2, "SMTP rejection should allow a fresh request");
+
+    await t.test("HTTP pagination, literal search, readiness and CORS", async () => {
+      const { createApp } = await import("../app.js");
+      const { default: Category } = await import("../models/Category.js");
+      const origin = "https://blog.example.test";
+      const server = createApp({ origins: [origin] }).listen(0, "127.0.0.1");
+      await once(server, "listening");
+      const base = "http://127.0.0.1:" + server.address().port;
+      const account = await User.findById(user._id).select("+sessionVersion");
+      const headers = { Authorization: "Bearer " + generateAccessToken({ id: user.id, version: account.sessionVersion }) };
+      const now = new Date();
+      const category = await Category.create({ title: "Literal [test]", desc: "Catalog", updatedBy: user.id });
+      const seeded = await Post.insertMany([
+        { title: "Literal [test] first", category: category.id, updatedBy: user.id, updatedAt: now },
+        { title: "Literal [test] second", category: category.id, updatedBy: user.id, updatedAt: now },
+        { title: "Literal test other", category: category.id, updatedBy: user.id, updatedAt: now },
+      ]);
+      try {
+        const health = await fetch(base + "/healthz", { headers: { Origin: origin } });
+        assert.equal(health.status, 200);
+        assert.equal(health.headers.get("access-control-allow-origin"), origin);
+        const disallowed = await fetch(base + "/healthz", { headers: { Origin: "https://other.example.test" } });
+        assert.equal(disallowed.headers.get("access-control-allow-origin"), null);
+
+        for (const query of ["size=51", "page=0", "page=1&page=2", "category=bad-id", "q=" + "a".repeat(101)]) {
+          assert.equal((await fetch(base + "/api/v1/post?" + query, { headers })).status, 400);
+        }
+        const path = base + "/api/v1/post/my-posts?q=%5Btest%5D&size=1&category=" + category.id;
+        const first = (await (await fetch(path, { headers })).json()).data;
+        const second = (await (await fetch(path + "&page=2", { headers })).json()).data;
+        assert.equal(first.totalDocs, 2);
+        assert.equal(first.totalPages, 2);
+        assert.equal(first.posts[0]._id, seeded[1].id);
+        assert.equal(second.posts[0]._id, seeded[0].id);
+        assert.equal("desc" in first.posts[0], false);
+        const categories = (await (await fetch(base + "/api/v1/category?q=%5B", { headers })).json()).data;
+        assert.equal(categories.totalDocs, 1);
+        const missing = await fetch(base + "/api/v1/post/" + new mongoose.Types.ObjectId(), { headers });
+        assert.equal(missing.status, 404);
+        const wrongId = await fetch(base + "/api/v1/post/invalid", { headers });
+        assert.equal(wrongId.status, 400);
+
+        await User.updateOne({ _id: user._id }, { $set: { role: 1 } });
+        const deleteUsedCategory = await fetch(base + "/api/v1/category/" + category.id, { method: "DELETE", headers });
+        assert.equal(deleteUsedCategory.status, 409);
+        assert.ok(await Category.exists({ _id: category.id }));
+
+        const profileChange = await fetch(base + "/api/v1/auth/update-profile", {
+          method: "PUT",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Updated test", email: "updated@example.test" }),
+        });
+        assert.equal(profileChange.status, 200);
+        const profile = (await profileChange.json()).data.user;
+        assert.equal(profile.email, "updated@example.test");
+        assert.equal(profile.isVerified, false);
+        assert.equal("sessionVersion" in profile, false);
+        assert.equal((await fetch(base + "/api/v1/post", { headers })).status, 401);
+      } finally {
+        await new Promise((resolve) => server.close(resolve));
+      }
+    });
+  } finally {
+    try {
+      await mongoose.connection.dropDatabase();
+    } finally {
+      await mongoose.disconnect();
+    }
+  }
+});

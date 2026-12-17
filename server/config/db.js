@@ -1,13 +1,7 @@
 import mongoose from "mongoose";
 
-const connectDB = async () => {
-  try {
-    await mongoose.connect(process.env.CONNECTION_STRING);
-    console.log("MongoDB connected");
-  } catch (error) {
-    console.error("Error connecting to MongoDB:", error);
-    process.exit(1);
-  }
-};
+const connectDB = () => mongoose.connect(process.env.CONNECTION_STRING, {
+  serverSelectionTimeoutMS: 5000,
+});
 
 export default connectDB;

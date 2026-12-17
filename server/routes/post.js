@@ -2,6 +2,7 @@ import express from "express";
 import * as postControllers from "../controllers/post.js";
 import { isAuth } from "../middlewares/auth.js";
 import validate from "../middlewares/validation.js";
+import { postListValidator } from "../validators/list.js";
 import {
   addPostValidator,
   updatePostValidator,
@@ -26,9 +27,9 @@ router.delete(
   postControllers.deletePost,
 );
 
-router.get("/", isAuth, postControllers.getPosts);
+router.get("/", isAuth, validate(postListValidator), postControllers.getPosts);
 
-router.get("/my-posts", isAuth, postControllers.getMyPosts);
+router.get("/my-posts", isAuth, validate(postListValidator), postControllers.getMyPosts);
 
 router.get(
   "/:id",

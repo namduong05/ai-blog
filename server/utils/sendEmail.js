@@ -5,6 +5,10 @@ const sendEmail = async ({ emailTo, subject, code, content }) => {
     host: "smtp.gmail.com",
     port: 587,
     secure: false,
+    requireTLS: true,
+    connectionTimeout: 10_000,
+    greetingTimeout: 10_000,
+    socketTimeout: 20_000,
     auth: {
       user: process.env.EMAIL_USER,
       pass: process.env.EMAIL_PASS,

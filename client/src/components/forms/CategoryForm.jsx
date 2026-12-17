@@ -10,7 +10,6 @@ const CategoryForm = ({ formData }) => {
   const createCategory = categoryStore((state) => state.createCategory);
   const updateCategory = categoryStore((state) => state.updateCategory);
   const loading = categoryStore((state) => state.loading);
-  const error = categoryStore((state) => state.error);
 
   const navigate = useNavigate();
 
@@ -34,7 +33,7 @@ const CategoryForm = ({ formData }) => {
         desc: formData.desc,
       });
     }
-  }, [formData]);
+  }, [formData, reset]);
 
   const onSubmit = async (data) => {
     const reqBody = {
@@ -48,7 +47,7 @@ const CategoryForm = ({ formData }) => {
         toast.success(response?.message || "Cập nhật thể loại thành công!");
         navigate("/categories");
       } catch (err) {
-        toast.error(error || "Có lỗi khi cập nhật thể loại!");
+        toast.error(err.response?.data?.message || "Có lỗi khi cập nhật thể loại!");
       }
     } else {
       try {
@@ -56,7 +55,7 @@ const CategoryForm = ({ formData }) => {
         toast.success(response?.message || "Thêm thể loại thành công!");
         navigate("/categories");
       } catch (err) {
-        toast.error(error || "Có lỗi khi thêm thể loại!");
+        toast.error(err.response?.data?.message || "Có lỗi khi thêm thể loại!");
       }
     }
   };
