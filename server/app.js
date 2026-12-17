@@ -6,7 +6,7 @@ import mongoose from "mongoose";
 import { loadRuntimeConfig } from "./config/runtime.js";
 import * as routes from "./routes/index.js";
 import errorHandler from "./middlewares/errorHandler.js";
-import notFound from "./routes/notFound.js";
+import notFound from "./routes/notfound.js";
 
 export function createApp({ origins, proxyHops } = loadRuntimeConfig()) {
   const app = express();
