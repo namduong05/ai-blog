@@ -49,6 +49,31 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
   await mongoose.connect(db, { dbName: "blog_test_" + randomUUID(), serverSelectionTimeoutMS: 5000 });
   const fail = (error) => { throw error; };
   try {
+    await t.test("concurrent duplicate publications receive one coin reward", async () => {
+      const { default: CoinEntry } = await import("../models/CoinEntry.js");
+      const author = await User.create({
+        name: "Coin Test", email: "coin@example.test", password: "seeded", isVerified: true,
+      });
+      const oldFlag = process.env.POST_COIN_REWARDS;
+      process.env.POST_COIN_REWARDS = "true";
+      try {
+        const publish = async (desc) => {
+          const res = response();
+          await addPost({
+            user: { id: author.id }, validated: { body: { title: "Coin test", desc } },
+          }, res, fail);
+          assert.equal(res.statusCode, 201);
+        };
+        const content = "Nội dung bài viết để kiểm tra điều kiện nhận thưởng. ".repeat(10);
+        await publish("Quá ngắn");
+        await Promise.all([publish(content), publish(`<p>${content}</p>`)]);
+        assert.equal(await CoinEntry.countDocuments({ user: author.id, amount: 5 }), 1);
+        assert.equal((await User.findById(author.id).select("+coinBalance")).coinBalance, 5);
+      } finally {
+        if (oldFlag === undefined) delete process.env.POST_COIN_REWARDS;
+        else process.env.POST_COIN_REWARDS = oldFlag;
+      }
+    });
     const user = await User.create({ name: "Test", email: "test@example.test", password: "seeded", isVerified: true });
     const identity = { id: String(user._id), role: 2 };
     const results = await Promise.all(Array.from({ length: 8 }, async () => {

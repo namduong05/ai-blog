@@ -43,6 +43,7 @@ const userSchema = new mongoose.Schema(
     resetChallenge: { type: challengeSchema, select: false },
     sessionVersion: { type: Number, default: 0, select: false },
     aiUnlocked: { type: Boolean, default: false },
+    coinBalance: { type: Number, default: 0, select: false },
     postQuota: { day: String, count: Number },
     aiQuota: { day: String, count: Number },
     profilePic: {

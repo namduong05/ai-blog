@@ -5,6 +5,7 @@ import { profileSchema } from "../../schema";
 import { useNavigate } from "react-router";
 import authStore from "../../store/authStore";
 import { toast } from "sonner";
+import CoinHistory from "./CoinHistory";
 
 const Profile = () => {
   const navigate = useNavigate();
@@ -111,6 +112,7 @@ const Profile = () => {
           </button>
         </form>
       </div>
+      <CoinHistory />
     </div>
   );
 };
