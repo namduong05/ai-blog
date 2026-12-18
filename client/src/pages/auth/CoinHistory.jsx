@@ -3,6 +3,13 @@ import api from "../../api/axios";
 
 const dateFormat = new Intl.DateTimeFormat("vi-VN", { dateStyle: "medium", timeStyle: "short" });
 const numberFormat = new Intl.NumberFormat("vi-VN");
+const reasons = {
+  post_published: "Thưởng đăng bài",
+  report_reward: "Thưởng báo cáo đúng",
+  report_abuse: "Phạt báo cáo cố ý sai",
+  post_reward_revoked: "Thu hồi thưởng bài vi phạm",
+  post_reward_restored: "Hoàn thưởng bài được khôi phục",
+};
 
 export default function CoinHistory() {
   const [page, setPage] = useState(1);
@@ -40,7 +47,7 @@ export default function CoinHistory() {
             {current.data.entries.map((entry) => (
               <li key={entry._id} className="flex flex-wrap items-center justify-between gap-2 py-3">
                 <div>
-                  <p>{entry.reason === "post_published" ? "Thưởng đăng bài" : "Điều chỉnh số dư"}</p>
+                  <p>{reasons[entry.reason] ?? "Điều chỉnh số dư"}</p>
                   <time className="text-sm text-muted" dateTime={entry.createdAt}>{dateFormat.format(new Date(entry.createdAt))}</time>
                 </div>
                 <span className="font-semibold">{entry.amount > 0 ? "+" : ""}{numberFormat.format(entry.amount)} coin</span>

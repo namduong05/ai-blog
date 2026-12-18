@@ -21,6 +21,11 @@ const postSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
     },
+    moderationHidden: { type: Boolean, default: false },
+    moderationReason: String,
+    moderatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+    moderatedAt: Date,
+    confirmedReport: { type: String, select: false },
   },
   {
     timestamps: true,

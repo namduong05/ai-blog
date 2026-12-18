@@ -1,6 +1,9 @@
 import express from "express";
 import * as postControllers from "../controllers/post.js";
-import { isAuth } from "../middlewares/auth.js";
+import { getPostReportQueue, moderatePostVisibility, reviewPostReport, submitPostReport } from "../controllers/postReport.js";
+import { isAdmin, isAuth } from "../middlewares/auth.js";
+import { z } from "zod";
+import { objectIdSchema } from "../utils/checkId.js";
 import validate from "../middlewares/validation.js";
 import { postListValidator } from "../validators/list.js";
 import {
@@ -10,6 +13,33 @@ import {
 } from "../validators/post.js";
 
 const router = express.Router();
+
+const postReportValidator = z.object({
+  params: z.object({ id: objectIdSchema }),
+  body: z.object({
+    reason: z.enum(["spam", "harassment", "misinformation", "other"]),
+    details: z.string().trim().max(1000).optional(),
+  }).refine(({ reason, details }) => reason !== "other" || Boolean(details), "Vui lòng mô tả lý do báo cáo."),
+});
+
+const queueValidator = z.object({
+  query: postListValidator.shape.query.extend({
+    status: z.enum(["pending", "accepted", "dismissed", "abusive"]).optional(),
+  }),
+});
+const explanation = z.string().trim().min(1, "Vui lòng nhập lý do.").max(1000);
+const reviewValidator = z.object({
+  params: z.object({ reportId: z.string().regex(/^[\da-f]{24}:[\da-f]{24}$/i) }),
+  body: z.object({ decision: z.enum(["accepted", "dismissed", "abusive"]), explanation }),
+});
+const visibilityValidator = z.object({
+  params: z.object({ id: objectIdSchema }),
+  body: z.object({ hidden: z.boolean(), explanation }),
+});
+router.get("/reports", isAuth, isAdmin, validate(queueValidator), getPostReportQueue);
+router.patch("/reports/:reportId", isAuth, isAdmin, validate(reviewValidator), reviewPostReport);
+router.patch("/:id/moderation", isAuth, isAdmin, validate(visibilityValidator), moderatePostVisibility);
+router.post("/:id/reports", isAuth, validate(postReportValidator), submitPostReport);
 
 router.post("/", isAuth, validate(addPostValidator), postControllers.addPost);
 

@@ -49,6 +49,68 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
   await mongoose.connect(db, { dbName: "blog_test_" + randomUUID(), serverSelectionTimeoutMS: 5000 });
   const fail = (error) => { throw error; };
   try {
+    await t.test("reports reject duplicates and enforce the daily quota", async () => {
+      const { moderatePostVisibility, reviewPostReport, submitPostReport } = await import("../controllers/postReport.js");
+      const { default: CoinEntry } = await import("../models/CoinEntry.js");
+      const author = await User.create({ name: "Author", email: "author@example.test", password: "seeded" });
+      const reporter = await User.create({
+        name: "Reporter", email: "reporter@example.test", password: "seeded", isVerified: true,
+      });
+      const posts = await Post.insertMany(Array.from({ length: 4 }, () => ({
+        title: "Report fixture", updatedBy: author.id,
+      })));
+      async function report(post, user = reporter) {
+        const res = response();
+        await submitPostReport({
+          user: { id: user.id }, validated: { params: { id: post.id }, body: { reason: "spam" } },
+        }, res);
+        return res.statusCode;
+      }
+      assert.equal(await report(posts[0], author), 403);
+      assert.deepEqual((await Promise.all([report(posts[0]), report(posts[0])])).sort(), [201, 409]);
+      assert.equal(await report(posts[1]), 201);
+      assert.equal(await report(posts[2]), 201);
+      assert.equal(await report(posts[3]), 429);
+
+      const admin = await User.create({ name: "Moderator", email: "moderator@example.test", password: "seeded", role: 1 });
+      const secondReporter = await User.create({
+        name: "Second reporter", email: "second-reporter@example.test", password: "seeded", isVerified: true,
+      });
+      await User.updateOne({ _id: author.id }, { $set: { coinBalance: 5 } });
+      await CoinEntry.create({
+        _id: `post_published:${posts[0].id}`, user: author.id, post: posts[0].id, reason: "post_published", amount: 5,
+      });
+      assert.equal(await report(posts[0], secondReporter), 201);
+      async function review(post, decision, user = reporter) {
+        const res = response();
+        await reviewPostReport({
+          user: { id: admin.id }, validated: {
+            params: { reportId: `${post.id}:${user.id}` }, body: { decision, explanation: "Đã xem xét." },
+          },
+        }, res);
+        return res.statusCode;
+      }
+      assert.deepEqual(await Promise.all([
+        review(posts[0], "accepted"), review(posts[0], "accepted", secondReporter),
+      ]), [200, 200]);
+      assert.equal(await CoinEntry.countDocuments({ post: posts[0].id, reason: "report_reward", amount: 25 }), 1);
+      assert.equal((await Post.findById(posts[0].id)).moderationHidden, true);
+      assert.equal(await review(posts[0], "accepted"), 409);
+      assert.equal(await review(posts[1], "dismissed"), 200);
+      assert.equal(await CoinEntry.countDocuments({ post: posts[1].id }), 0);
+      assert.equal(await review(posts[2], "abusive"), 200);
+      assert.equal(await CoinEntry.countDocuments({ post: posts[2].id, reason: "report_abuse", amount: -25 }), 1);
+      assert.equal((await User.findById(reporter.id).select("+abusiveReportCount")).abusiveReportCount, 1);
+
+      await Promise.all([response(), response()].map((res) => moderatePostVisibility({
+        user: { id: admin.id }, validated: {
+          params: { id: posts[0].id }, body: { hidden: false, explanation: "Đã khôi phục." },
+        },
+      }, res)));
+      assert.equal((await Post.findById(posts[0].id)).moderationHidden, false);
+      assert.equal((await User.findById(author.id).select("+coinBalance")).coinBalance, 5);
+      assert.equal(await CoinEntry.countDocuments({ post: posts[0].id, reason: "post_reward_restored", amount: 5 }), 1);
+    });
     await t.test("concurrent duplicate publications receive one coin reward", async () => {
       const { default: CoinEntry } = await import("../models/CoinEntry.js");
       const author = await User.create({

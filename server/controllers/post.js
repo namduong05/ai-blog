@@ -49,6 +49,7 @@ const updatePost = async (req, res, next) => {
       const post = await Post.findById(id).session(session);
       if (!post) throw referenceError(400, "Không tìm thấy bài viết.");
       if (userId !== post.updatedBy?.toString()) throw referenceError(403, "Bạn không có quyền thao tác với bài viết này.");
+      if (post.moderationHidden) throw referenceError(409, "Bài viết đang bị ẩn để kiểm duyệt.");
       await touchPostReferences(file, category, userId, session);
       if (title) post.title = title;
       if (cleanDesc !== undefined) post.desc = cleanDesc;
@@ -90,7 +91,8 @@ const deletePost = async (req, res, next) => {
       });
     }
 
-    await Post.findByIdAndDelete(id);
+    const removed = await Post.findOneAndDelete({ _id: id, moderationHidden: { $ne: true } });
+    if (!removed) return res.status(409).json({ message: "Không thể xóa bài đang bị ẩn để kiểm duyệt." });
 
     res.status(200).json({
       code: 200,
@@ -106,7 +108,7 @@ const deletePost = async (req, res, next) => {
 const listPosts = async (req, res, next, onlyMine = false) => {
   try {
     const { q, size, page, category } = req.validated.query;
-    const filter = onlyMine ? { updatedBy: req.user.id } : {};
+    const filter = onlyMine ? { updatedBy: req.user.id } : { moderationHidden: { $ne: true } };
     if (q) filter.title = literalSearch(q);
     if (category) filter.category = category;
 
@@ -138,7 +140,10 @@ const getMyPosts = (req, res, next) => listPosts(req, res, next, true);
 const getPostById = async (req, res, next) => {
   try {
     const { id } = req.validated.params;
-    const post = await Post.findById(id)
+    const visibility = req.user.role === 1 ? {} : {
+      $or: [{ moderationHidden: { $ne: true } }, { updatedBy: req.user.id }],
+    };
+    const post = await Post.findOne({ _id: id, ...visibility })
       .populate("updatedBy", "name")
       .populate("file")
       .populate("category");

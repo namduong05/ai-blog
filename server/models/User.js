@@ -45,6 +45,8 @@ const userSchema = new mongoose.Schema(
     aiUnlocked: { type: Boolean, default: false },
     coinBalance: { type: Number, default: 0, select: false },
     postQuota: { day: String, count: Number },
+    reportQuota: { day: String, count: Number },
+    abusiveReportCount: { type: Number, default: 0, select: false },
     aiQuota: { day: String, count: Number },
     profilePic: {
       type: mongoose.Schema.Types.ObjectId,

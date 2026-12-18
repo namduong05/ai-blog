@@ -30,6 +30,7 @@ const PostList = lazy(() => import("./pages/post/PostList"));
 const AddPost = lazy(() => import("./pages/post/AddPost"));
 const DetailPost = lazy(() => import("./pages/post/DetailPost"));
 const UpdatePost = lazy(() => import("./pages/post/UpdatePost"));
+const ReportQueue = lazy(() => import("./pages/post/ReportQueue"));
 
 function App() {
   const theme = useTheme();
@@ -51,6 +52,7 @@ function App() {
 
               {/* Categories */}
               <Route element={<ProtectedRoutes adminOnly />}>
+                <Route path="moderation" element={<ReportQueue />} />
                 <Route path="categories" element={<CategoryList />} />
                 <Route path="categories/new-category" element={<AddCategory />} />
                 <Route path="categories/update-category/:id" element={<UpdateCategory />} />

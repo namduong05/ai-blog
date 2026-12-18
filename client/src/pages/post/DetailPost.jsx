@@ -7,6 +7,7 @@ import PostLoadState from "../../components/common/PostLoadState";
 import { formatDateVN } from "../../utils/formatDateVN";
 import { toast } from "sonner";
 import DOMPurify from "isomorphic-dompurify";
+import PostReportForm from "./PostReportForm";
 
 export default function DetailPost() {
   const { id } = useParams();
@@ -35,18 +36,24 @@ export default function DetailPost() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
         <Link to="/posts" className="button-secondary"><ArrowLeft size={16} aria-hidden="true" /> Danh sách bài viết</Link>
         <div className="flex flex-wrap gap-2">
-          {mine && (
+          {mine && !post.moderationHidden && (
             <Link to={"/posts/update-post/" + post._id} className="button-secondary">
               <Pencil size={16} aria-hidden="true" /> Sửa bài
             </Link>
           )}
-          {(mine || user?.role === 1) && (
+          {(mine || user?.role === 1) && !post.moderationHidden && (
             <button type="button" className="button-danger" onClick={handleDelete} disabled={loading}>
               <Trash2 size={16} aria-hidden="true" /> Xóa bài
             </button>
           )}
         </div>
       </div>
+      {post.moderationHidden && (
+        <p className="surface mb-4 p-4" role="status">Bài viết đang bị ẩn. {post.moderationReason}</p>
+      )}
+      {!mine && !post.moderationHidden && (
+        <PostReportForm key={post._id} postId={post._id} verified={user?.isVerified} />
+      )}
 
       <div className="surface overflow-hidden">
         {post.file?.url && (
