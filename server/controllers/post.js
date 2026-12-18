@@ -3,6 +3,7 @@ import { cleanPostHtml } from "../utils/cleanPostHtml.js";
 import { reserveDailySlot, releaseDailySlot } from "../utils/dailyQuota.js";
 import Post from "../models/Post.js";
 import { referenceError, touchPostReferences } from "../utils/references.js";
+import { rewardPublishedPost } from "../utils/rewardPost.js";
 
 const addPost = async (req, res, next) => {
   try {
@@ -17,7 +18,9 @@ const addPost = async (req, res, next) => {
       newPost = await Post.db.transaction(async (session) => {
         await touchPostReferences(file, category, userId, session);
         const post = new Post({ title, desc: cleanDesc, file, category, updatedBy: userId });
-        return post.save({ session });
+        await post.save({ session });
+        await rewardPublishedPost(post, session);
+        return post;
       });
     } catch (error) {
       await releaseDailySlot(userId, "postQuota", day);

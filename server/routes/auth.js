@@ -12,6 +12,7 @@ import {
   updateProfileSchema,
 } from "../validators/auth.js";
 import { isAuth } from "../middlewares/auth.js";
+import { getCoinHistory } from "../controllers/coin.js";
 
 const router = express.Router();
 const authLimit = rateLimit({
@@ -21,6 +22,7 @@ const authLimit = rateLimit({
 });
 
 router.post("/signout", authControllers.signout);
+router.get("/coins", isAuth, getCoinHistory);
 
 router.post("/signup", authLimit, validate(signupSchema), authControllers.signup);
 
