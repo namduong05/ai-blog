@@ -44,12 +44,12 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
   const { forgotPassword, resetPassword } = await import("../controllers/auth.js");
   const { isAuth } = await import("../middlewares/auth.js");
   const { generateAccessToken, generateRefreshToken } = await import("../utils/jwt.js");
-  const { createContentByAI, aiContentHandler } = await import("../controllers/ai.js");
+  const { createContentByAI, aiContentHandler, getAiAccess } = await import("../controllers/ai.js");
   const { reserveDailySlot } = await import("../utils/dailyQuota.js");
   await mongoose.connect(db, { dbName: "blog_test_" + randomUUID(), serverSelectionTimeoutMS: 5000 });
   const fail = (error) => { throw error; };
   try {
-    const user = await User.create({ name: "Test", email: "test@example.test", password: "seeded" });
+    const user = await User.create({ name: "Test", email: "test@example.test", password: "seeded", isVerified: true });
     const identity = { id: String(user._id), role: 2 };
     const results = await Promise.all(Array.from({ length: 8 }, async () => {
       const res = response();
@@ -67,12 +67,32 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
     const locked = response();
     await createContentByAI(aiRequest, locked);
     assert.equal(locked.statusCode, 403);
+    const eligibility = async () => {
+      const res = response();
+      await getAiAccess(aiRequest, res);
+      return res.body.data;
+    };
+    assert.deepEqual(await eligibility(), { verified: true, hasEnoughPosts: false, eligible: false });
     await Post.insertMany(Array.from({ length: 47 }, () => ({ title: "Seed", updatedBy: user._id })));
+    await User.updateOne({ _id: user._id }, { isVerified: false });
+    const unverified = response();
+    await createContentByAI(aiRequest, unverified);
+    assert.equal(unverified.statusCode, 403);
+    assert.deepEqual(await eligibility(), { verified: false, hasEnoughPosts: true, eligible: false });
+    assert.equal(await User.exists({ _id: user._id, $or: [{ aiUnlocked: true }, { aiQuota: { $exists: true } }] }), null);
+    await User.updateOne({ _id: user._id }, { isVerified: true });
+    assert.deepEqual(await eligibility(), { verified: true, hasEnoughPosts: true, eligible: true });
     for (let i = 0; i < 4; i++) assert.ok(await reserveDailySlot(user._id, "aiQuota", 4));
     const limited = response();
     await createContentByAI(aiRequest, limited);
     assert.equal(limited.statusCode, 429);
     assert.ok(await User.exists({ _id: user._id, aiUnlocked: true }));
+    await User.updateOne({ _id: user._id }, { isVerified: false });
+    const revokedAiAccess = response();
+    await createContentByAI(aiRequest, revokedAiAccess);
+    assert.equal(revokedAiAccess.statusCode, 403);
+    assert.deepEqual(await eligibility(), { verified: false, hasEnoughPosts: true, eligible: false });
+    await User.updateOne({ _id: user._id }, { isVerified: true });
 
     await t.test("failed and empty AI responses release only their reserved slot", async () => {
       await User.updateOne({ _id: user._id }, { $unset: { aiQuota: 1 } });

@@ -29,7 +29,7 @@ const categoryStore = create((set) => ({
       if (signal?.aborted) throw error;
       set({
         loading: false,
-        error: error.response?.data?.message || "Fetch categories failed",
+        error: error.response?.data?.message || "Không thể tải danh sách danh mục.",
       });
       throw error;
     }
@@ -54,7 +54,7 @@ const categoryStore = create((set) => ({
     } catch (err) {
       set({
         loading: false,
-        error: err.response?.data?.message || "Fetch category failed",
+        error: err.response?.data?.message || "Không thể tải danh mục.",
       });
       throw err;
     }
@@ -72,7 +72,7 @@ const categoryStore = create((set) => ({
     } catch (error) {
       set({
         loading: false,
-        error: error.response?.data?.message || "Create category failed",
+        error: error.response?.data?.message || "Không thể tạo danh mục.",
       });
       throw error;
     }
@@ -94,7 +94,7 @@ const categoryStore = create((set) => ({
     } catch (error) {
       set({
         loading: false,
-        error: error.response?.data?.message || "Update category failed",
+        error: error.response?.data?.message || "Không thể cập nhật danh mục.",
       });
       throw error;
     }
@@ -114,7 +114,7 @@ const categoryStore = create((set) => ({
     } catch (error) {
       set({
         loading: false,
-        error: error.response?.data?.message || "Delete category failed",
+        error: error.response?.data?.message || "Không thể xóa danh mục.",
       });
       throw error;
     }

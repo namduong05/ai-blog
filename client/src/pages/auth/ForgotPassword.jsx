@@ -31,7 +31,7 @@ const ForgotPassword = () => {
       setSavedEmail(data.email);
       setIsCodeSent(true);
     } catch {
-      toast.error(error || "Sending code failed!!!");
+      toast.error(error || "Không thể gửi mã. Vui lòng thử lại.");
     }
   };
 
@@ -44,17 +44,17 @@ const ForgotPassword = () => {
 
     try {
       await resetPassword(payload);
-      toast.success("Password changed successfully.!");
+      toast.success("Đã đặt lại mật khẩu.");
       navigate("/signin");
     } catch {
-      toast.error(error || "Incorrect or expired OTP code!");
+      toast.error(error || "Mã OTP không đúng hoặc đã hết hạn.");
     }
   };
 
   return (
     <div className="auth-panel">
       <button
-        onClick={() => navigate(-1)}
+        onClick={() => navigate("/")}
         className="button-secondary mb-4 mr-2"
       >
         Trở lại
@@ -63,7 +63,7 @@ const ForgotPassword = () => {
 
       {/* GIAI ĐOẠN 1: NHẬP EMAIL */}
       {!isCodeSent ? (
-        <form onSubmit={emailForm.handleSubmit(onSendCodeSubmit)}>
+        <form noValidate onSubmit={emailForm.handleSubmit(onSendCodeSubmit)}>
           <div>
             <label className="field-label" htmlFor="forgotpassword-email">
               Điền email của bạn:

@@ -134,10 +134,10 @@
     hr { border-color: var(--blog-line); margin: 1.5rem 0; }
   }
   .reading-content { font-size: 1.025rem; }
-  .control-group { @apply flex flex-col gap-3 rounded-t-xl border border-line bg-soft p-3; }
-  .button-group { @apply flex flex-wrap gap-1.5; }
-  .button-group button { @apply rounded-md border border-line bg-panel px-2.5 py-1.5 text-xs font-medium hover:border-accent; }
-  .button-group button.is-active { @apply border-accent bg-accent text-accent-ink; }
+  .editor-toolbar { @apply space-y-2 rounded-t-xl border border-line bg-soft p-2 sm:p-3; }
+  .editor-command-group { @apply flex flex-wrap gap-1.5 border-t border-line pt-2; }
+  .editor-command { @apply inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-line bg-panel px-2.5 text-sm font-medium text-ink enabled:hover:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:opacity-45; }
+  .editor-command[aria-pressed="true"] { @apply border-accent bg-accent text-accent-ink; }
 }
 
 @media (prefers-reduced-motion: reduce) {

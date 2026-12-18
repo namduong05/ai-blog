@@ -1,4 +1,7 @@
 import { ZodError } from "zod";
+import { vi } from "zod/locales";
+
+const validationLocale = vi();
 
 const validate = (schema) => {
   return async (req, res, next) => {
@@ -7,7 +10,7 @@ const validate = (schema) => {
         body: req.body,
         params: req.params,
         query: req.query,
-      });
+      }, { error: validationLocale.localeError });
 
       req.validated = data;
       next();
@@ -28,7 +31,7 @@ const validate = (schema) => {
       return res.status(500).json({
         code: 500,
         status: false,
-        message: "Server error",
+        message: "Máy chủ gặp lỗi. Vui lòng thử lại.",
       });
     }
   };

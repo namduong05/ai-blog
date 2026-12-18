@@ -40,19 +40,19 @@ const Profile = () => {
 
     try {
       const response = await changeProfile(reqBody);
-      toast.success(response?.message || "Information changed successfully!");
+      toast.success(response?.message || "Đã cập nhật thông tin cá nhân.");
       if (user.email !== data.email) {
-        toast.info("The email address has been changed, please log in again.");
+        toast.info("Email đã thay đổi. Vui lòng đăng nhập lại.");
         clearSession();
       }
     } catch {
-      toast.error(error || "Error when changing information");
+      toast.error(error || "Không thể cập nhật thông tin cá nhân. Vui lòng thử lại.");
     }
   };
   return (
     <div className="mx-auto max-w-2xl">
       <button
-        onClick={() => navigate(-1)}
+        onClick={() => navigate("/")}
         className="button-secondary mb-4 mr-2"
       >
         Trở lại
@@ -73,7 +73,7 @@ const Profile = () => {
       </button>
       <div className="form-panel">
         <h1 className="page-title mb-5">Trang cá nhân</h1>
-        <form onSubmit={handleSubmit(onSubmit)}>
+        <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <div>
             <label className="field-label" htmlFor="profile-name">Tên</label>
             <input id="profile-name"

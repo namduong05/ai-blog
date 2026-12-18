@@ -1,10 +1,13 @@
 import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { postSchema } from "../../schema";
+import { postCoverTypes, postSchema } from "../../schema";
 import categoryStore from "../../store/categoryStore";
 import TipTapEditor from "../common/TipTapEditor";
 import { useEffect, useState } from "react";
 import AIGeneratorModal from "./AIGeneratorModal";
+import { Link } from "react-router";
+import { Sparkles } from "lucide-react";
+import api from "../../api/axios";
 
 const PostForm = ({
   initialValues,
@@ -13,6 +16,27 @@ const PostForm = ({
   buttonText = "Lưu bài viết",
 }) => {
   const [isAiOpen, setIsAiOpen] = useState(false);
+  const [aiAccess, setAiAccess] = useState(null);
+  const [aiAccessError, setAiAccessError] = useState(false);
+  const [eligibilityAttempt, setEligibilityAttempt] = useState(0);
+  const [preview, setPreview] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get("/ai/eligibility", { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setAiAccess(data.data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAiAccessError(true);
+      });
+    return () => controller.abort();
+  }, [eligibilityAttempt]);
+
+  useEffect(() => {
+    if (!preview) return;
+    return () => URL.revokeObjectURL(preview.url);
+  }, [preview]);
 
   const categories = categoryStore((state) => state.options);
   const getAllCategories = categoryStore((state) => state.getAllCategories);
@@ -49,6 +73,7 @@ const PostForm = ({
       reset({
         title: initialValues.title,
         desc: initialValues.desc || "",
+        file: null,
         category: initialValues.category?._id ?? "",
       });
     }
@@ -60,13 +85,29 @@ const PostForm = ({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setIsAiOpen(true)}
-        className="button-secondary mb-5 text-accent"
-      >
-        ✨ Viết bằng AI
-      </button>
+      {aiAccess?.eligible && (
+        <button type="button" onClick={() => setIsAiOpen(true)} className="button-secondary mb-5 text-accent">
+          <Sparkles size={16} aria-hidden="true" />
+          Viết bằng AI
+        </button>
+      )}
+      {aiAccess?.hasEnoughPosts === false && (
+        <p className="mb-5 text-sm text-muted">cố gắng đạt đủ 50 bài để được tạo bài bằng AI</p>
+      )}
+      {aiAccess?.hasEnoughPosts && !aiAccess.verified && (
+        <p className="mb-5 text-sm text-muted">
+          <Link to="/verify-user" className="font-semibold text-accent underline">Xác minh tài khoản</Link> để tạo bài bằng AI.
+        </p>
+      )}
+      {aiAccessError && (
+        <p className="mb-5 text-sm text-muted">
+          Không kiểm tra được quyền dùng AI.{" "}
+          <button type="button" className="font-semibold text-accent underline" onClick={() => {
+            setAiAccessError(false);
+            setEligibilityAttempt((attempt) => attempt + 1);
+          }}>Thử lại</button>
+        </p>
+      )}
       <form onSubmit={handleSubmit(onSubmit)}>
         <div>
           <label className="field-label" htmlFor="post-title">Tiêu đề</label>
@@ -87,17 +128,39 @@ const PostForm = ({
           <input
             id="post-image"
             type="file"
-            accept="image/jpeg,image/png,image/gif,image/webp"
-            {...register("file")}
+            accept={postCoverTypes.join(",")}
+            {...register("file", {
+              onChange: (event) => {
+                const image = event.target.files[0];
+                setPreview(image && postCoverTypes.includes(image.type)
+                  ? { url: URL.createObjectURL(image), name: image.name }
+                  : null);
+              },
+            })}
             className="field"
           />
-          {file && file.length > 0 && (
+          {(preview || initialValues?.file?.url) && (
+            <figure className="mt-3 overflow-hidden rounded-xl border border-line bg-soft">
+              <img
+                src={preview?.url ?? initialValues.file.url}
+                alt={preview ? "Xem trước ảnh bìa đã chọn" : "Ảnh bìa hiện tại"}
+                className="mx-auto max-h-64 max-w-full object-contain"
+              />
+              <figcaption className="break-all px-3 py-2 text-sm text-muted">
+                {preview?.name ?? "Ảnh bìa hiện tại"}
+              </figcaption>
+            </figure>
+          )}
+          {file?.length > 0 && (
             <button
               type="button"
-              onClick={() => resetField("file")}
-              className="button-danger mt-2"
+              onClick={() => {
+                resetField("file");
+                setPreview(null);
+              }}
+              className="button-secondary mt-2"
             >
-              Xóa tệp
+              Bỏ ảnh đã chọn
             </button>
           )}
           {errors.file && (
@@ -148,11 +211,11 @@ const PostForm = ({
         </button>
       </form>
 
-      <AIGeneratorModal
+      {aiAccess?.eligible && <AIGeneratorModal
         isOpen={isAiOpen}
         onClose={() => setIsAiOpen(false)}
         onApplyContent={handleApplyContent}
-      />
+      />}
     </>
   );
 };

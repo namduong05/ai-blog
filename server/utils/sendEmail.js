@@ -21,8 +21,8 @@ const sendEmail = async ({ emailTo, subject, code, content }) => {
     subject,
     html: `
     <div>
-      <h2>Use this bellow code to ${content}</h2>
-      <p><strong>Code:</strong> ${code}</p>
+      <h2>Dùng mã sau để ${content}</h2>
+      <p><strong>Mã xác minh:</strong> ${code}</p>
     </div>
   `,
   });

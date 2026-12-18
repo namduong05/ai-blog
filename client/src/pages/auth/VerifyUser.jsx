@@ -33,10 +33,10 @@ const VerifyUser = () => {
 
     try {
       const response = await verifyUser(reqBody);
-      toast.success(response?.message || "Verify success!");
+      toast.success(response?.message || "Đã xác minh tài khoản.");
       navigate("/");
     } catch {
-      toast.error(error || "Verify failed!!!");
+      toast.error(error || "Không thể xác minh tài khoản.");
     }
   };
 
@@ -63,17 +63,17 @@ const VerifyUser = () => {
     try {
       const response = await sendCode(reqBody);
       toast.success(
-        response?.message || "The code has been successfully sent!",
+        response?.message || "Nếu tài khoản phù hợp, mã sẽ được gửi qua email.",
       );
     } catch {
-      toast.error(error || "The code delivery failed!!!");
+      toast.error(error || "Không thể gửi mã xác minh.");
       setLoadingSendCode(0);
     }
   };
   return (
     <div className="mx-auto max-w-2xl">
       <button
-        onClick={() => navigate(-1)}
+        onClick={() => navigate("/")}
         className="button-secondary mb-4 mr-2"
       >
         Trở lại

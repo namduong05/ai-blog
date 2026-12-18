@@ -46,10 +46,10 @@ const CategoryList = () => {
     if (confirm("Bạn có muốn xóa danh mục này không?")) {
       try {
         const response = await deleteCategory(id);
-        toast.success(response?.message || "Delete success!");
+        toast.success(response?.message || "Đã xóa danh mục.");
         setReload((value) => value + 1);
       } catch (err) {
-        toast.error(err.response?.data?.message || "Delete failed!!!");
+        toast.error(err.response?.data?.message || "Không thể xóa danh mục.");
       }
     }
   };

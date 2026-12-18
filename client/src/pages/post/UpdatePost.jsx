@@ -40,6 +40,7 @@ const UpdatePost = () => {
           Cập nhật bài viết
         </h1>
         <PostForm
+          key={post._id}
           initialValues={post}
           onSubmit={handleSubmit}
           isSubmitting={loading}

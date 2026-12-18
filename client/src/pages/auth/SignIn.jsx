@@ -1,3 +1,4 @@
+import PasswordField from "../../components/common/PasswordField";
 import { SignInSchema } from "../../schema";
 import { Link } from "react-router";
 import { useForm } from "react-hook-form";
@@ -5,14 +6,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import authStore from "../../store/authStore";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
-import { useState } from "react";
-import { Eye, EyeOff } from "lucide-react";
 
 const SignIn = () => {
   const signIn = authStore((state) => state.signIn);
   const loading = authStore((state) => state.loading);
   const navigate = useNavigate();
-  const [showPassword, setShowPassword] = useState(false);
 
   const {
     register,
@@ -38,7 +36,7 @@ const SignIn = () => {
   return (
     <div className="auth-panel">
       <h1 className="auth-title">Đăng nhập</h1>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <form noValidate onSubmit={handleSubmit(onSubmit)}>
         <div>
           <label className="field-label" htmlFor="signin-email">Email</label>
           <input id="signin-email"
@@ -54,26 +52,8 @@ const SignIn = () => {
             </p>
           )}
         </div>
-        <div>
-          <label className="field-label" htmlFor="signin-password">Mật khẩu</label>
-          <div className="relative">
-            <input id="signin-password"
-              type={showPassword ? "text" : "password"}
-              className="field pr-12"
-              autoComplete="current-password"
-              {...register("password")}
-            />
-            <button type="button" className="absolute top-1/2 right-1 grid size-9 -translate-y-1/2 place-items-center rounded-lg text-muted hover:bg-soft"
-              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"} onClick={() => setShowPassword((visible) => !visible)}>
-              {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
-            </button>
-          </div>
-          {errors.password && (
-            <p className="mt-1 text-sm text-danger">
-              {errors.password.message}
-            </p>
-          )}
-        </div>
+        <PasswordField id="signin-password" label="Mật khẩu" autoComplete="current-password"
+          registration={register("password")} error={errors.password?.message} />
 
         <Link to="/forgot-password" className="mt-3 inline-block text-sm font-semibold text-accent underline underline-offset-4">
           Quên mật khẩu?

@@ -23,7 +23,7 @@ const authStore = create(
         } catch (error) {
           set({
             loading: false,
-            error: error.response?.data?.message || "Sign up failed",
+            error: error.response?.data?.message || "Không thể đăng ký. Vui lòng thử lại.",
           });
           throw error;
         }
@@ -44,7 +44,7 @@ const authStore = create(
         } catch (error) {
           set({
             loading: false,
-            error: error.response?.data?.message || "Sign in failed",
+            error: error.response?.data?.message || "Không thể đăng nhập. Vui lòng thử lại.",
           });
           throw error;
         }
@@ -69,7 +69,7 @@ const authStore = create(
         } catch (error) {
           set({
             loading: false,
-            error: error.response?.data?.message || "Update profile failed",
+            error: error.response?.data?.message || "Không thể cập nhật thông tin cá nhân.",
           });
           throw error;
         }
@@ -84,7 +84,7 @@ const authStore = create(
         } catch (error) {
           set({
             loading: false,
-            error: error.response?.data?.message || "Change password failed",
+            error: error.response?.data?.message || "Không thể đổi mật khẩu.",
           });
           throw error;
         }
@@ -102,7 +102,7 @@ const authStore = create(
         } catch (error) {
           set({
             loading: false,
-            error: error.response?.data?.message || "Send code failed",
+            error: error.response?.data?.message || "Không thể gửi mã xác minh.",
           });
           throw error;
         }
@@ -120,7 +120,7 @@ const authStore = create(
         } catch (error) {
           set({
             loading: false,
-            error: error.response?.data?.message || "Verify user failed",
+            error: error.response?.data?.message || "Không thể xác minh tài khoản.",
           });
           throw error;
         }
@@ -135,7 +135,7 @@ const authStore = create(
         } catch (error) {
           set({
             loading: false,
-            error: error.response?.data?.message || "Send reset code failed",
+            error: error.response?.data?.message || "Không thể gửi mã đặt lại mật khẩu.",
           });
           throw error;
         }
@@ -150,7 +150,7 @@ const authStore = create(
         } catch (error) {
           set({
             loading: false,
-            error: error.response?.data?.message || "Reset password failed",
+            error: error.response?.data?.message || "Không thể đặt lại mật khẩu.",
           });
           throw error;
         }

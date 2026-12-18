@@ -14,7 +14,11 @@ import {
 import { isAuth } from "../middlewares/auth.js";
 
 const router = express.Router();
-const authLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 40 });
+const authLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 40,
+  message: { message: "Bạn đã gửi quá nhiều yêu cầu. Vui lòng thử lại sau." },
+});
 
 router.post("/signout", authControllers.signout);
 

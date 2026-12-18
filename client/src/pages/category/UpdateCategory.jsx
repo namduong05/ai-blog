@@ -19,7 +19,7 @@ const UpdateCategory = () => {
         const response = await getCategoryById(id);
         setCategory(response?.category);
       } catch (err) {
-        toast.error(err.response?.data?.message || "Fetch failed!!!");
+        toast.error(err.response?.data?.message || "Không thể tải danh mục.");
       }
     };
     fetchData();

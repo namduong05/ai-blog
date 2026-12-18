@@ -35,7 +35,8 @@ function App() {
   const theme = useTheme();
   return (
     <>
-      <Toaster position="bottom-right" richColors theme={theme.theme} closeButton />
+      <Toaster position="bottom-right" richColors theme={theme.theme} closeButton
+        containerAriaLabel="Thông báo" toastOptions={{ closeButtonAriaLabel: "Đóng thông báo" }} />
       <Suspense
         fallback={<div role="status" className="text-center p-8 text-muted">Đang tải trang…</div>}
       >

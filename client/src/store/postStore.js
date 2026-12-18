@@ -34,7 +34,7 @@ const postStore = create((set) => ({
       if (signal?.aborted) throw error;
       set({
         loading: false,
-        error: error.response?.data?.message || "Fetch posts failed",
+        error: error.response?.data?.message || "Không thể tải danh sách bài viết.",
       });
       throw error;
     }
@@ -61,7 +61,7 @@ const postStore = create((set) => ({
       if (signal?.aborted) throw error;
       set({
         loading: false,
-        error: error.response?.data?.message || "Fetch posts failed",
+        error: error.response?.data?.message || "Không thể tải danh sách bài viết.",
       });
       throw error;
     }
@@ -95,7 +95,7 @@ const postStore = create((set) => ({
       await discardUnusedFile(uploadedFileId);
       set({
         loading: false,
-        error: error.response?.data?.message || "Create post failed",
+        error: error.response?.data?.message || "Không thể tạo bài viết.",
       });
       throw error;
     }
@@ -133,7 +133,7 @@ const postStore = create((set) => ({
       await discardUnusedFile(uploadedFileId);
       set({
         loading: false,
-        error: error.response?.data?.message || "Update post failed",
+        error: error.response?.data?.message || "Không thể cập nhật bài viết.",
       });
       throw error;
     }
@@ -154,7 +154,7 @@ const postStore = create((set) => ({
     } catch (error) {
       set({
         loading: false,
-        error: error.response?.data?.message || "Delete post failed",
+        error: error.response?.data?.message || "Không thể xóa bài viết.",
       });
       throw error;
     }

@@ -1,3 +1,4 @@
+import PasswordField from "../../components/common/PasswordField";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { changePasswordSchema } from "../../schema";
@@ -29,19 +30,19 @@ const ChangePassword = () => {
 
     try {
       const response = await changePassword(reqBody);
-      toast.success(response?.message || "Password changed successfully.");
+      toast.success(response?.message || "Đã đổi mật khẩu.");
       reset({
         currentPassword: "",
         newPassword: "",
       });
     } catch {
-      toast.error(error || "Password change failed.");
+      toast.error(error || "Không thể đổi mật khẩu. Vui lòng thử lại.");
     }
   };
   return (
     <div className="mx-auto max-w-2xl">
       <button
-        onClick={() => navigate(-1)}
+        onClick={() => navigate("/")}
         className="button-secondary mb-4 mr-2"
       >
         Trở lại
@@ -54,35 +55,11 @@ const ChangePassword = () => {
       </button>
       <div className="form-panel">
         <h1 className="page-title mb-5">Đổi mật khẩu</h1>
-        <form onSubmit={handleSubmit(onSubmit)}>
-          <div>
-            <label className="field-label" htmlFor="changepassword-currentPassword">Mật khẩu hiện tại</label>
-            <input id="changepassword-currentPassword"
-              type="password"
-              className="field"
-              placeholder="**********"
-              {...register("currentPassword")}
-            />
-            {errors.currentPassword && (
-              <p className="mt-1 text-sm text-danger">
-                {errors.currentPassword.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="field-label" htmlFor="changepassword-newPassword">Mật khẩu mới:</label>
-            <input id="changepassword-newPassword"
-              type="password"
-              className="field"
-              placeholder="**********"
-              {...register("newPassword")}
-            />
-            {errors.newPassword && (
-              <p className="mt-1 text-sm text-danger">
-                {errors.newPassword.message}
-              </p>
-            )}
-          </div>
+        <form className="space-y-4" onSubmit={handleSubmit(onSubmit)}>
+          <PasswordField id="changepassword-currentPassword" label="Mật khẩu hiện tại" autoComplete="current-password"
+            registration={register("currentPassword")} error={errors.currentPassword?.message} />
+          <PasswordField id="changepassword-newPassword" label="Mật khẩu mới" autoComplete="new-password"
+            registration={register("newPassword")} error={errors.newPassword?.message} />
           <button
             type="submit"
             className="button-primary mt-5 w-full"

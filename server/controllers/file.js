@@ -10,7 +10,7 @@ const uploadFile = async (req, res, next) => {
     if (!req.file) {
       return res
         .status(400)
-        .json({ code: 400, status: false, message: "No files uploaded" });
+        .json({ code: 400, status: false, message: "Vui lòng chọn ảnh để tải lên." });
     }
 
     const result = await streamUpload(req.file.buffer, {
@@ -20,7 +20,7 @@ const uploadFile = async (req, res, next) => {
     if (!result) {
       return res
         .status(504)
-        .json({ code: 504, status: false, message: "Failed to upload file" });
+        .json({ code: 504, status: false, message: "Không thể tải ảnh lên. Vui lòng thử lại." });
     }
 
     const imageUrl = result.secure_url;
@@ -43,7 +43,7 @@ const uploadFile = async (req, res, next) => {
     }
 
     res.status(200).json({
-      message: "Upload success",
+      message: "Đã tải ảnh lên.",
       fileId: newFile._id,
     });
   } catch (error) {
@@ -79,7 +79,7 @@ const deleteFile = async (req, res, next) => {
     });
 
     res.status(200).json({
-      message: "File deleted successfully",
+      message: "Đã xóa ảnh.",
     });
   } catch (error) {
     next(error);

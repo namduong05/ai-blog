@@ -13,7 +13,7 @@ const addCategory = async (req, res, next) => {
     if (existTitle) {
       return res
         .status(400)
-        .json({ code: 400, status: false, message: "Title already exist" });
+        .json({ code: 400, status: false, message: "Tên danh mục đã tồn tại." });
     }
 
     const newCategory = new Category({ title, desc, updatedBy: id });
@@ -22,7 +22,7 @@ const addCategory = async (req, res, next) => {
     res.status(201).json({
       code: 201,
       status: true,
-      message: "Title created successfully",
+      message: "Đã tạo danh mục.",
       data: { newCategory },
     });
   } catch (error) {
@@ -41,7 +41,7 @@ const updateCategory = async (req, res, next) => {
     if (!updatedCategory) {
       return res
         .status(404)
-        .json({ code: 404, status: false, message: "Category not found" });
+        .json({ code: 404, status: false, message: "Không tìm thấy danh mục." });
     }
 
     // Check if exist title
@@ -49,7 +49,7 @@ const updateCategory = async (req, res, next) => {
     if (existTitle && existTitle._id.toString() !== id) {
       return res
         .status(400)
-        .json({ code: 400, status: false, message: "Title already exist" });
+        .json({ code: 400, status: false, message: "Tên danh mục đã tồn tại." });
     }
 
     // Update category
@@ -60,7 +60,7 @@ const updateCategory = async (req, res, next) => {
     res.status(200).json({
       code: 200,
       status: true,
-      message: "Category updated successfully",
+      message: "Đã cập nhật danh mục.",
       data: { updatedCategory },
     });
   } catch (error) {
@@ -83,14 +83,14 @@ const deleteCategory = async (req, res, next) => {
       return res.status(404).json({
         code: 404,
         status: false,
-        message: "Category not found",
+        message: "Không tìm thấy danh mục.",
       });
     }
 
     res.status(200).json({
       code: 200,
       status: true,
-      message: "Category deleted successfully",
+      message: "Đã xóa danh mục.",
     });
   } catch (error) {
     next(error);
@@ -115,7 +115,7 @@ const getCategories = async (req, res, next) => {
     res.status(200).json({
       code: 200,
       status: true,
-      message: "Categories retrieved successfully",
+      message: "Đã tải danh sách danh mục.",
       data: { categories, totalDocs, totalPages, page, size },
     });
   } catch (error) {
@@ -134,13 +134,13 @@ const getCategoryById = async (req, res, next) => {
       return res.status(404).json({
         code: 404,
         status: false,
-        message: "Category not found",
+        message: "Không tìm thấy danh mục.",
       });
     }
     res.status(200).json({
       code: 200,
       status: true,
-      message: "Category retrieved successfully",
+      message: "Đã tải danh mục.",
       data: { category },
     });
   } catch (error) {

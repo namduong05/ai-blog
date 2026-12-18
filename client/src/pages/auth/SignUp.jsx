@@ -1,3 +1,4 @@
+import PasswordField from "../../components/common/PasswordField";
 import { Link } from "react-router";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -30,7 +31,7 @@ const SignUp = () => {
       toast.success(response.message);
       navigate("/signin");
     } catch {
-      toast.error(error || "Sign up failed");
+      toast.error(error || "Không thể đăng ký. Vui lòng thử lại.");
     }
   };
 
@@ -39,7 +40,7 @@ const SignUp = () => {
       <h1 className="auth-title">
         Đăng ký
       </h1>
-      <form onSubmit={handleSubmit(onSubmit)}>
+      <form noValidate onSubmit={handleSubmit(onSubmit)}>
         <div>
           <label className="field-label" htmlFor="signup-name">Tên</label>
           <input id="signup-name"
@@ -67,34 +68,10 @@ const SignUp = () => {
             </p>
           )}
         </div>
-        <div>
-          <label className="field-label" htmlFor="signup-password">Mật khẩu</label>
-          <input id="signup-password"
-            type="password"
-            className="field"
-            autoComplete="new-password"
-            {...register("password")}
-          />
-          {errors.password && (
-            <p className="mt-1 text-sm text-danger">
-              {errors.password.message}
-            </p>
-          )}
-        </div>
-        <div>
-          <label className="field-label" htmlFor="signup-confirmPassword">Nhập lại mật khẩu</label>
-          <input id="signup-confirmPassword"
-            type="password"
-            className="field"
-            autoComplete="new-password"
-            {...register("confirmPassword")}
-          />
-          {errors.confirmPassword && (
-            <p className="mt-1 text-sm text-danger">
-              {errors.confirmPassword.message}
-            </p>
-          )}
-        </div>
+        <PasswordField id="signup-password" label="Mật khẩu" autoComplete="new-password"
+          registration={register("password")} error={errors.password?.message} />
+        <PasswordField id="signup-confirmPassword" label="Nhập lại mật khẩu" autoComplete="new-password"
+          registration={register("confirmPassword")} error={errors.confirmPassword?.message} />
         <button
           type="submit"
           className="button-primary mt-5 w-full"
