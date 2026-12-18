@@ -14,25 +14,25 @@ const router = express.Router();
 
 router.post(
   "/",
-  validate(addCategorySchema),
   isAuth,
   isAdmin,
+  validate(addCategorySchema),
   categoryControllers.addCategory,
 );
 
 router.put(
   "/:id",
-  validate(updateCategorySchema),
   isAuth,
   isAdmin,
+  validate(updateCategorySchema),
   categoryControllers.updateCategory,
 );
 
 router.delete(
   "/:id",
-  validate(deleteCategorySchema),
   isAuth,
   isAdmin,
+  validate(deleteCategorySchema),
   categoryControllers.deleteCategory,
 );
 
@@ -40,8 +40,8 @@ router.get("/", isAuth, validate(categoryListValidator), categoryControllers.get
 
 router.get(
   "/:id",
-  validate(getCategorySchema),
   isAuth,
+  validate(getCategorySchema),
   categoryControllers.getCategoryById,
 );
 

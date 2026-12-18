@@ -35,7 +35,7 @@ const UpdateCategory = () => {
       </button>
       <div className="form-panel">
         <h1 className="page-title mb-5">
-          Cập nhật thể loại
+          Cập nhật danh mục
         </h1>
         <CategoryForm formData={category} />
       </div>

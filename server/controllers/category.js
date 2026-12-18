@@ -126,10 +126,7 @@ const getCategories = async (req, res, next) => {
 const getCategoryById = async (req, res, next) => {
   try {
     const { id } = req.validated.params;
-    const category = await Category.findById(id).populate(
-      "updatedBy",
-      "-password -verificationCode -forgotPasswordCode",
-    );
+    const category = await Category.findById(id).populate("updatedBy", "name");
     if (!category) {
       return res.status(404).json({
         code: 404,
