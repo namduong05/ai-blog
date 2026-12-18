@@ -192,6 +192,43 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
         assert.equal("desc" in first.posts[0], false);
         const categories = (await (await fetch(base + "/api/v1/category?q=%5B", { headers })).json()).data;
         assert.equal(categories.totalDocs, 1);
+
+        await httpTest.test("category writes require admin and reads omit private editor fields", async () => {
+          const admin = await User.create({
+            name: "Category admin", email: "category-admin@example.test", password: "seeded", role: 1,
+          });
+          const adminHeaders = { Authorization: "Bearer " + generateAccessToken({ id: admin.id, version: 0 }) };
+          const categoriesUrl = base + "/api/v1/category";
+          const request = (method, url, identity, body) => fetch(url, {
+            method,
+            headers: { ...identity, ...(body && { "Content-Type": "application/json" }) },
+            body: body && JSON.stringify(body),
+          });
+
+          for (const [method, url] of [
+            ["POST", categoriesUrl],
+            ["PUT", categoriesUrl + "/" + category.id],
+            ["DELETE", categoriesUrl + "/" + category.id],
+          ]) {
+            assert.equal((await request(method, url)).status, 401);
+            assert.equal((await request(method, url, headers)).status, 403);
+          }
+
+          const created = await request("POST", categoriesUrl, adminHeaders, { title: "Admin only", desc: "" });
+          assert.equal(created.status, 201);
+          const { newCategory } = (await created.json()).data;
+          const detailUrl = categoriesUrl + "/" + newCategory._id;
+          const detail = await request("GET", detailUrl, headers);
+          assert.equal(detail.status, 200);
+          assert.deepEqual((await detail.json()).data.category.updatedBy, { _id: admin.id, name: admin.name });
+
+          const updated = await request("PUT", detailUrl, adminHeaders, { title: "Admin edited", desc: "" });
+          assert.equal(updated.status, 200);
+          assert.equal((await updated.json()).data.updatedCategory.title, "Admin edited");
+          assert.equal((await request("DELETE", detailUrl, adminHeaders)).status, 200);
+          assert.equal((await request("GET", detailUrl, headers)).status, 404);
+        });
+
         const missing = await fetch(base + "/api/v1/post/" + new mongoose.Types.ObjectId(), { headers });
         assert.equal(missing.status, 404);
         const wrongId = await fetch(base + "/api/v1/post/invalid", { headers });

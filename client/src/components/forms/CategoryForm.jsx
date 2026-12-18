@@ -44,18 +44,18 @@ const CategoryForm = ({ formData }) => {
     if (formData) {
       try {
         const response = await updateCategory(formData._id, reqBody);
-        toast.success(response?.message || "Cập nhật thể loại thành công!");
+        toast.success(response?.message || "Đã cập nhật danh mục.");
         navigate("/categories");
       } catch (err) {
-        toast.error(err.response?.data?.message || "Có lỗi khi cập nhật thể loại!");
+        toast.error(err.response?.data?.message || "Không thể cập nhật danh mục.");
       }
     } else {
       try {
         const response = await createCategory(reqBody);
-        toast.success(response?.message || "Thêm thể loại thành công!");
+        toast.success(response?.message || "Đã thêm danh mục.");
         navigate("/categories");
       } catch (err) {
-        toast.error(err.response?.data?.message || "Có lỗi khi thêm thể loại!");
+        toast.error(err.response?.data?.message || "Không thể thêm danh mục.");
       }
     }
   };
@@ -67,7 +67,7 @@ const CategoryForm = ({ formData }) => {
         <input id="categoryform-title"
           type="text"
           className="field"
-          placeholder="VD: Technology"
+          placeholder="Ví dụ: Công nghệ"
           {...register("title")}
         />
         {errors.title && (
@@ -76,10 +76,10 @@ const CategoryForm = ({ formData }) => {
       </div>
 
       <div>
-        <label className="field-label" htmlFor="categoryform-desc">Mô tả:</label>
+        <label className="field-label" htmlFor="categoryform-desc">Mô tả</label>
         <textarea id="categoryform-desc"
           {...register("desc")}
-          placeholder="Description"
+          placeholder="Nhập mô tả danh mục…"
           className="field"
         />
         {errors.desc && (

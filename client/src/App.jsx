@@ -50,12 +50,11 @@ function App() {
               <Route path="verify-user" element={<VerifyUser />} />
 
               {/* Categories */}
-              <Route path="categories" element={<CategoryList />} />
-              <Route path="categories/new-category" element={<AddCategory />} />
-              <Route
-                path="categories/update-category/:id"
-                element={<UpdateCategory />}
-              />
+              <Route element={<ProtectedRoutes adminOnly />}>
+                <Route path="categories" element={<CategoryList />} />
+                <Route path="categories/new-category" element={<AddCategory />} />
+                <Route path="categories/update-category/:id" element={<UpdateCategory />} />
+              </Route>
 
               {/* Posts */}
               <Route path="posts" element={<PostList />} />

@@ -12,7 +12,7 @@ const AddCategory = () => {
         Trở lại
       </button>
       <div className="form-panel">
-        <h1 className="page-title mb-5">Thêm thể loại</h1>
+        <h1 className="page-title mb-5">Thêm danh mục</h1>
         <CategoryForm formData={null} />
       </div>
     </div>
