@@ -14,7 +14,7 @@ export default function Header({ theme }) {
   const links = [
     ["/", "Khám phá"],
     ["/posts", "Bài viết của tôi"],
-    ...(user?.role === 1 ? [["/categories", "Danh mục"]] : []),
+    ...(user?.role === 1 ? [["/categories", "Danh mục"], ["/moderation", "Kiểm duyệt"]] : []),
     ["/profile", "Trang cá nhân"],
   ];
 
