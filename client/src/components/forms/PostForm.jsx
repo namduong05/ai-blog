@@ -124,21 +124,33 @@ const PostForm = ({
         </div>
 
         <div className="mt-4">
-          <label className="field-label" htmlFor="post-image">Ảnh bìa</label>
-          <input
-            id="post-image"
-            type="file"
-            accept={postCoverTypes.join(",")}
-            {...register("file", {
-              onChange: (event) => {
-                const image = event.target.files[0];
-                setPreview(image && postCoverTypes.includes(image.type)
-                  ? { url: URL.createObjectURL(image), name: image.name }
-                  : null);
-              },
-            })}
-            className="field"
-          />
+          <p id="post-image-label" className="field-label">Ảnh bìa</p>
+          <div className="field flex flex-wrap items-center gap-2">
+            <input
+              id="post-image"
+              type="file"
+              accept={postCoverTypes.join(",")}
+              aria-labelledby="post-image-label post-image-action"
+              aria-describedby={errors.file ? "post-image-error" : "post-image-status"}
+              aria-invalid={Boolean(errors.file)}
+              {...register("file", {
+                onChange: (event) => {
+                  const image = event.target.files[0];
+                  setPreview(image && postCoverTypes.includes(image.type)
+                    ? { url: URL.createObjectURL(image) }
+                    : null);
+                },
+              })}
+              className="peer sr-only"
+            />
+            <label id="post-image-action" htmlFor="post-image"
+              className="button-secondary cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+              Chọn ảnh
+            </label>
+            <span id="post-image-status" className="min-w-0 break-all text-sm text-muted" aria-live="polite">
+              {file?.[0]?.name ?? "Chưa chọn ảnh"}
+            </span>
+          </div>
           {(preview || initialValues?.file?.url) && (
             <figure className="mt-3 overflow-hidden rounded-xl border border-line bg-soft">
               <img
@@ -146,9 +158,7 @@ const PostForm = ({
                 alt={preview ? "Xem trước ảnh bìa đã chọn" : "Ảnh bìa hiện tại"}
                 className="mx-auto max-h-64 max-w-full object-contain"
               />
-              <figcaption className="break-all px-3 py-2 text-sm text-muted">
-                {preview?.name ?? "Ảnh bìa hiện tại"}
-              </figcaption>
+              {!preview && <figcaption className="px-3 py-2 text-sm text-muted">Ảnh bìa hiện tại</figcaption>}
             </figure>
           )}
           {file?.length > 0 && (
@@ -164,7 +174,7 @@ const PostForm = ({
             </button>
           )}
           {errors.file && (
-            <p className="mt-1 text-sm text-danger">{errors.file.message}</p>
+            <p id="post-image-error" className="mt-1 text-sm text-danger">{errors.file.message}</p>
           )}
         </div>
         <div className="mt-4">

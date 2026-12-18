@@ -85,7 +85,6 @@
 
   .surface { @apply rounded-2xl border border-line bg-panel; box-shadow: var(--blog-shadow); }
   .field { @apply min-h-11 w-full rounded-xl border border-line bg-panel px-3 py-2 text-sm text-ink placeholder:text-muted focus:border-accent; }
-  .field[type="file"] { @apply file:mr-3 file:cursor-pointer file:rounded-lg file:border-0 file:bg-soft file:px-2.5 file:py-1.5 file:text-sm file:font-medium file:text-ink; }
   .field:disabled { @apply bg-soft text-muted; }
   .field-label { @apply mb-2 block text-sm font-semibold text-ink; }
   .page-title { @apply font-editorial text-3xl leading-tight font-semibold tracking-tight sm:text-4xl; }
