@@ -2,6 +2,7 @@ import postStore from "../store/postStore";
 import categoryStore from "../store/categoryStore";
 import { useState, useEffect } from "react";
 import { useDebounce } from "../hooks/useDebounce";
+import { useSlowRequest } from "../hooks/useSlowRequest";
 import { ArrowDown } from "lucide-react";
 import PostCollection, { PostFilters } from "../components/common/PostCollection";
 
@@ -17,7 +18,7 @@ const HomePage = () => {
   const [search, setSearch] = useState("");
   const [searchByCategory, setSearchByCategory] = useState("");
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
+  const [result, setResult] = useState(null);
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -29,6 +30,8 @@ const HomePage = () => {
   }, [getAllCategories]);
 
   const debouncedSearch = useDebounce(search, 500);
+  const pending = loading || search !== debouncedSearch;
+  const { slow, track } = useSlowRequest();
 
   useEffect(() => {
     if (search !== debouncedSearch) return;
@@ -36,15 +39,15 @@ const HomePage = () => {
     const controller = new AbortController();
     const fetchData = async () => {
       try {
-        const response = await getPosts(
+        const response = await track(() => getPosts(
           page,
           debouncedSearch,
           searchByCategory,
           controller.signal,
-        );
+        ), controller.signal);
         if (controller.signal.aborted) return;
         const pages = response.data.totalPages;
-        setTotalPages(pages);
+        setResult({ page, totalPages: pages, filtered: Boolean(debouncedSearch || searchByCategory) });
         if (page > Math.max(1, pages)) setPage(Math.max(1, pages));
       } catch {
         // The store exposes request errors for the retry control below.
@@ -52,7 +55,7 @@ const HomePage = () => {
     };
     fetchData();
     return () => controller.abort();
-  }, [getPosts, page, search, debouncedSearch, searchByCategory, reload]);
+  }, [getPosts, page, search, debouncedSearch, searchByCategory, reload, track]);
 
   return (
     <>
@@ -74,15 +77,13 @@ const HomePage = () => {
       <section id="bai-viet" className="mt-9 sm:mt-12" aria-labelledby="heading-posts">
         <h2 id="heading-posts" className="section-title mb-4 sm:mb-5">Bài viết mới nhất</h2>
         <PostFilters
-          search={search} category={searchByCategory} categories={categories}
+          search={search} category={searchByCategory} categories={categories} pending={pending}
           onSearch={(value) => { setSearch(value); setPage(1); }}
           onCategory={(value) => { setSearchByCategory(value); setPage(1); }}
-          onReset={() => { setSearch(""); setSearchByCategory(""); setPage(1); }}
         />
         <PostCollection
-          posts={posts} loading={loading} error={error} onRetry={() => setReload((value) => value + 1)}
-          page={page} totalPages={totalPages} onPage={setPage}
-          filtered={Boolean(search || searchByCategory)}
+          posts={posts} pending={pending} slow={slow} error={error}
+          onRetry={() => setReload((value) => value + 1)} result={result} onPage={setPage}
         />
       </section>
     </>

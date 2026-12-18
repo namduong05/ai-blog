@@ -3,6 +3,7 @@ import postStore from "../../store/postStore";
 import categoryStore from "../../store/categoryStore";
 import { useState, useEffect } from "react";
 import { useDebounce } from "../../hooks/useDebounce";
+import { useSlowRequest } from "../../hooks/useSlowRequest";
 import { Plus } from "lucide-react";
 import PostCollection, { PostFilters } from "../../components/common/PostCollection";
 
@@ -18,10 +19,12 @@ const PostList = () => {
   const [search, setSearch] = useState("");
   const [searchByCategory, setSearchByCategory] = useState("");
   const [page, setPage] = useState(1);
-  const [totalPages, setTotalPages] = useState(0);
+  const [result, setResult] = useState(null);
   const [reload, setReload] = useState(0);
 
   const debouncedSearch = useDebounce(search, 500);
+  const pending = loading || search !== debouncedSearch;
+  const { slow, track } = useSlowRequest();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -37,15 +40,15 @@ const PostList = () => {
     const controller = new AbortController();
     const fetchData = async () => {
       try {
-        const response = await getMyPosts(
+        const response = await track(() => getMyPosts(
           page,
           debouncedSearch,
           searchByCategory,
           controller.signal,
-        );
+        ), controller.signal);
         if (controller.signal.aborted) return;
         const pages = response.data.totalPages;
-        setTotalPages(pages);
+        setResult({ page, totalPages: pages, filtered: Boolean(debouncedSearch || searchByCategory) });
         if (page > Math.max(1, pages)) setPage(Math.max(1, pages));
       } catch {
         // The store exposes request errors for the retry control below.
@@ -53,7 +56,7 @@ const PostList = () => {
     };
     fetchData();
     return () => controller.abort();
-  }, [getMyPosts, page, search, debouncedSearch, searchByCategory, reload]);
+  }, [getMyPosts, page, search, debouncedSearch, searchByCategory, reload, track]);
 
 
   return (
@@ -63,15 +66,13 @@ const PostList = () => {
         <Link className="button-primary lg:hidden" to="/posts/new-post"><Plus size={17} aria-hidden="true" /> Bài viết mới</Link>
       </div>
       <PostFilters
-        search={search} category={searchByCategory} categories={categories}
+        search={search} category={searchByCategory} categories={categories} pending={pending}
         onSearch={(value) => { setSearch(value); setPage(1); }}
         onCategory={(value) => { setSearchByCategory(value); setPage(1); }}
-        onReset={() => { setSearch(""); setSearchByCategory(""); setPage(1); }}
       />
       <PostCollection
-        posts={posts} loading={loading} error={error} onRetry={() => setReload((value) => value + 1)}
-        page={page} totalPages={totalPages} onPage={setPage}
-        filtered={Boolean(search || searchByCategory)} mine
+        posts={posts} pending={pending} slow={slow} error={error}
+        onRetry={() => setReload((value) => value + 1)} result={result} onPage={setPage} mine
       />
     </section>
   );

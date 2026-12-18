@@ -19,6 +19,7 @@ yarn-error.log*
 .env.local
 client/.env
 server/.env
+server/.env.development.local
 
 # OS files
 .DS_Store
