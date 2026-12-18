@@ -40,7 +40,7 @@ export default function Header({ theme }) {
       if (event.key === "Escape") setIsOpen(false);
     }}>
       <div className="site-bar">
-        <Brand />
+        <Brand onClick={() => setIsOpen(false)} />
         <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
           {navLinks}
         </nav>

@@ -6,13 +6,13 @@ import Pagination from "./Pagination";
 
 export function PostFilters({ search, category, categories, onSearch, onCategory, onReset }) {
   return (
-    <div className="mb-5 flex flex-wrap items-center gap-2.5">
-      <div className="relative min-w-48 flex-1">
+    <div className="mb-5 flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+      <div className="relative min-w-0 sm:min-w-48 sm:flex-1">
         <Search size={18} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" aria-hidden="true" />
         <input type="search" className="field pl-10" aria-label="Tìm bài viết theo tiêu đề"
           placeholder="Tìm bài viết theo tiêu đề…" maxLength={100} value={search} onChange={(event) => onSearch(event.target.value)} />
       </div>
-      <div className="relative min-w-0 flex-1 sm:max-w-64">
+      <div className="relative min-w-0 sm:max-w-64 sm:flex-1">
         <SlidersHorizontal size={16} className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-muted" aria-hidden="true" />
         <select className="field pl-9" aria-label="Lọc theo danh mục" value={category} onChange={(event) => onCategory(event.target.value)}>
           <option value="">Tất cả danh mục</option>
