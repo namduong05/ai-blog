@@ -17,9 +17,12 @@ const TipTapEditor = ({ value, onChange }) => {
     },
     editorProps: {
       attributes: {
+        role: "textbox",
+        "aria-label": "Nội dung bài viết",
+        "aria-multiline": "true",
         // Class của Tailwind để bọc vùng gõ chữ cho đẹp
         class:
-          "prose max-w-none border border-gray-300 rounded-b-xl p-4 min-h-[250px] focus:outline-none focus:border-blue-500 bg-white",
+          "min-h-64 rounded-b-xl border border-t-0 border-line bg-panel p-4 focus:border-accent",
       },
     },
   });
@@ -39,7 +42,7 @@ const TipTapEditor = ({ value, onChange }) => {
 
   if (!editor)
     return (
-      <div className="border p-4 rounded-xl text-gray-400">
+      <div className="surface p-4 text-muted">
         Đang khởi tạo bộ soạn thảo...
       </div>
     );

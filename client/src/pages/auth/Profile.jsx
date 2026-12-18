@@ -40,71 +40,71 @@ const Profile = () => {
 
     try {
       const response = await changeProfile(reqBody);
-      toast.success(response?.message || "Information changed successfully!");
+      toast.success(response?.message || "Đã cập nhật thông tin cá nhân.");
       if (user.email !== data.email) {
-        toast.info("The email address has been changed, please log in again.");
+        toast.info("Email đã thay đổi. Vui lòng đăng nhập lại.");
         clearSession();
       }
     } catch {
-      toast.error(error || "Error when changing information");
+      toast.error(error || "Không thể cập nhật thông tin cá nhân. Vui lòng thử lại.");
     }
   };
   return (
-    <div className="w-3/4 mx-auto">
+    <div className="mx-auto max-w-2xl">
       <button
-        onClick={() => navigate(-1)}
-        className="bg-gray-300  rounded-xl p-2 m-2 hover:bg-gray-400 cursor-pointer"
+        onClick={() => navigate("/")}
+        className="button-secondary mb-4 mr-2"
       >
         Trở lại
       </button>
       {!user.isVerified && (
         <button
           onClick={() => navigate("/verify-user")}
-          className="bg-gray-300  rounded-xl p-2 m-2 hover:bg-gray-400 cursor-pointer"
+          className="button-secondary mb-4 mr-2"
         >
           Xác minh người dùng
         </button>
       )}
       <button
         onClick={() => navigate("/change-password")}
-        className="bg-gray-300  rounded-xl p-2 m-2 hover:bg-gray-400 cursor-pointer"
+        className="button-secondary mb-4 mr-2"
       >
         Đổi mật khẩu
       </button>
-      <div className="w-1/2 mx-auto">
-        <h1 className="text-3xl font-bold mb-4 text-center">Trang cá nhân</h1>
-        <form onSubmit={handleSubmit(onSubmit)}>
+      <div className="form-panel">
+        <h1 className="page-title mb-5">Trang cá nhân</h1>
+        <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <div>
-            <label className="block my-2">Tên</label>
-            <input
+            <label className="field-label" htmlFor="profile-name">Tên</label>
+            <input id="profile-name"
               type="text"
-              className="border border-gray-300 rounded px-3 py-2 w-full"
+              className="field"
               placeholder="VD: Nam"
               {...register("name")}
               disabled={user.role === 1}
             />
             {errors.name && (
-              <p className="text-red-500 text-sm mt-1">{errors.name.message}</p>
+              <p className="mt-1 text-sm text-danger">{errors.name.message}</p>
             )}
           </div>
           <div>
-            <label className="block my-2">Email</label>
-            <input
+            <label className="field-label" htmlFor="profile-email">Email</label>
+            <input id="profile-email"
               type="email"
-              className="border border-gray-300 rounded px-3 py-2 w-full"
-              placeholder="VD: email@example.com"
+              className="field"
+              placeholder="email@example.com"
               {...register("email")}
               disabled={user.role === 1}
             />
             {errors.email && (
-              <p className="text-red-500 text-sm mt-1">
+              <p className="mt-1 text-sm text-danger">
                 {errors.email.message}
               </p>
             )}
           </div>
           <button
             type="submit"
-            className="bg-[#884413] hover:opacity-85 text-white px-4 py-2 cursor-pointer rounded w-full mt-3"
+            className="button-primary mt-5 w-full"
             disabled={loading || user.role === 1}
           >
             {loading ? "Đang cập nhật thông tin..." : "Cập nhật"}

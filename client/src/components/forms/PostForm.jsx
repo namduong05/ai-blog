@@ -1,10 +1,13 @@
 import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { postSchema } from "../../schema";
+import { postCoverTypes, postSchema } from "../../schema";
 import categoryStore from "../../store/categoryStore";
 import TipTapEditor from "../common/TipTapEditor";
 import { useEffect, useState } from "react";
 import AIGeneratorModal from "./AIGeneratorModal";
+import { Link } from "react-router";
+import { Sparkles } from "lucide-react";
+import api from "../../api/axios";
 
 const PostForm = ({
   initialValues,
@@ -13,6 +16,27 @@ const PostForm = ({
   buttonText = "Lưu bài viết",
 }) => {
   const [isAiOpen, setIsAiOpen] = useState(false);
+  const [aiAccess, setAiAccess] = useState(null);
+  const [aiAccessError, setAiAccessError] = useState(false);
+  const [eligibilityAttempt, setEligibilityAttempt] = useState(0);
+  const [preview, setPreview] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api.get("/ai/eligibility", { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setAiAccess(data.data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setAiAccessError(true);
+      });
+    return () => controller.abort();
+  }, [eligibilityAttempt]);
+
+  useEffect(() => {
+    if (!preview) return;
+    return () => URL.revokeObjectURL(preview.url);
+  }, [preview]);
 
   const categories = categoryStore((state) => state.options);
   const getAllCategories = categoryStore((state) => state.getAllCategories);
@@ -49,6 +73,7 @@ const PostForm = ({
       reset({
         title: initialValues.title,
         desc: initialValues.desc || "",
+        file: null,
         category: initialValues.category?._id ?? "",
       });
     }
@@ -60,53 +85,106 @@ const PostForm = ({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setIsAiOpen(true)}
-        className="bg-purple-600 text-white px-3 py-1.5 my-3 rounded-lg text-sm flex justify-between items-center hover:bg-purple-700"
-      >
-        ✨ Viết bằng AI
-      </button>
+      {aiAccess?.eligible && (
+        <button type="button" onClick={() => setIsAiOpen(true)} className="button-secondary mb-5 text-accent">
+          <Sparkles size={16} aria-hidden="true" />
+          Viết bằng AI
+        </button>
+      )}
+      {aiAccess?.hasEnoughPosts === false && (
+        <p className="mb-5 text-sm text-muted">cố gắng đạt đủ 50 bài để được tạo bài bằng AI</p>
+      )}
+      {aiAccess?.hasEnoughPosts && !aiAccess.verified && (
+        <p className="mb-5 text-sm text-muted">
+          <Link to="/verify-user" className="font-semibold text-accent underline">Xác minh tài khoản</Link> để tạo bài bằng AI.
+        </p>
+      )}
+      {aiAccessError && (
+        <p className="mb-5 text-sm text-muted">
+          Không kiểm tra được quyền dùng AI.{" "}
+          <button type="button" className="font-semibold text-accent underline" onClick={() => {
+            setAiAccessError(false);
+            setEligibilityAttempt((attempt) => attempt + 1);
+          }}>Thử lại</button>
+        </p>
+      )}
       <form onSubmit={handleSubmit(onSubmit)}>
         <div>
+          <label className="field-label" htmlFor="post-title">Tiêu đề</label>
           <input
+            id="post-title"
             type="text"
-            className="border border-gray-300 rounded px-3 py-2 w-full bg-white outline-[#884413]"
-            placeholder="Nhập tiêu đề bài viết của bạn..."
+            className="field"
+            placeholder="Nhập tiêu đề bài viết…"
             {...register("title")}
           />
           {errors.title && (
-            <p className="text-red-500 text-sm mt-1">{errors.title.message}</p>
+            <p className="mt-1 text-sm text-danger">{errors.title.message}</p>
           )}
         </div>
 
         <div className="mt-4">
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/gif,image/webp"
-            {...register("file")}
-            className="border border-gray-300 rounded px-3 py-2 w-full bg-white outline-[#884413]"
-          />
-          {file && file.length > 0 && (
+          <p id="post-image-label" className="field-label">Ảnh bìa</p>
+          <div className="field flex flex-wrap items-center gap-2">
+            <input
+              id="post-image"
+              type="file"
+              accept={postCoverTypes.join(",")}
+              aria-labelledby="post-image-label post-image-action"
+              aria-describedby={errors.file ? "post-image-error" : "post-image-status"}
+              aria-invalid={Boolean(errors.file)}
+              {...register("file", {
+                onChange: (event) => {
+                  const image = event.target.files[0];
+                  setPreview(image && postCoverTypes.includes(image.type)
+                    ? { url: URL.createObjectURL(image) }
+                    : null);
+                },
+              })}
+              className="peer sr-only"
+            />
+            <label id="post-image-action" htmlFor="post-image"
+              className="button-secondary cursor-pointer peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-accent">
+              Chọn ảnh
+            </label>
+            <span id="post-image-status" className="min-w-0 break-all text-sm text-muted" aria-live="polite">
+              {file?.[0]?.name ?? "Chưa chọn ảnh"}
+            </span>
+          </div>
+          {(preview || initialValues?.file?.url) && (
+            <figure className="mt-3 overflow-hidden rounded-xl border border-line bg-soft">
+              <img
+                src={preview?.url ?? initialValues.file.url}
+                alt={preview ? "Xem trước ảnh bìa đã chọn" : "Ảnh bìa hiện tại"}
+                className="mx-auto max-h-64 max-w-full object-contain"
+              />
+              {!preview && <figcaption className="px-3 py-2 text-sm text-muted">Ảnh bìa hiện tại</figcaption>}
+            </figure>
+          )}
+          {file?.length > 0 && (
             <button
               type="button"
-              onClick={() => resetField("file")}
-              className="bg-red-500 hover:bg-red-600 text-white mt-2 border border-red-500 p-1 rounded-sm cursor-pointer"
+              onClick={() => {
+                resetField("file");
+                setPreview(null);
+              }}
+              className="button-secondary mt-2"
             >
-              Xóa tệp
+              Bỏ ảnh đã chọn
             </button>
           )}
           {errors.file && (
-            <p className="text-red-500 text-sm mt-1">{errors.file.message}</p>
+            <p id="post-image-error" className="mt-1 text-sm text-danger">{errors.file.message}</p>
           )}
         </div>
         <div className="mt-4">
+          <label className="field-label" htmlFor="post-category">Danh mục</label>
           <select
-            name="category"
+            id="post-category"
             {...register("category")}
-            className="border border-gray-300 rounded px-3 py-2 w-full bg-white outline-[#884413]"
+            className="field"
           >
-            <option value="">-- Chọn mục --</option>
+            <option value="">Chọn danh mục</option>
             {categories.map((category) => (
               <option key={category._id} value={category._id}>
                 {category.title}
@@ -114,15 +192,16 @@ const PostForm = ({
             ))}
           </select>
           {errors.category && (
-            <p className="text-red-500 text-sm mt-1">
+            <p className="mt-1 text-sm text-danger">
               {errors.category.message}
             </p>
           )}
         </div>
 
         <div className="mt-4">
+          <p className="field-label">Nội dung</p>
           {errors.desc && (
-            <p className="text-red-500 text-sm mt-1">{errors.desc.message}</p>
+            <p className="mt-1 text-sm text-danger">{errors.desc.message}</p>
           )}
           <Controller
             name="desc"
@@ -135,18 +214,18 @@ const PostForm = ({
 
         <button
           type="submit"
-          className="bg-[#884413] text-white rounded-xl p-2 mt-2 w-full hover:opacity-85 cursor-pointer"
+          className="button-primary mt-5 w-full sm:w-auto"
           disabled={isSubmitting}
         >
           {isSubmitting ? "Đang xử lý..." : buttonText}
         </button>
       </form>
 
-      <AIGeneratorModal
+      {aiAccess?.eligible && <AIGeneratorModal
         isOpen={isAiOpen}
         onClose={() => setIsAiOpen(false)}
         onApplyContent={handleApplyContent}
-      />
+      />}
     </>
   );
 };

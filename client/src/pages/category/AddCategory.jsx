@@ -4,15 +4,15 @@ import CategoryForm from "../../components/forms/CategoryForm";
 const AddCategory = () => {
   const navigate = useNavigate();
   return (
-    <div className="w-full">
+    <div className="mx-auto max-w-2xl">
       <button
         onClick={() => navigate(-1)}
-        className="bg-gray-300 hover:bg-gray-400 rounded-xl p-2 m-2 cursor-pointer"
+        className="button-secondary mb-4"
       >
         Trở lại
       </button>
-      <div className="w-1/2 mx-auto">
-        <h1 className="text-3xl font-bold mb-4 text-center">Thêm thể loại</h1>
+      <div className="form-panel">
+        <h1 className="page-title mb-5">Thêm thể loại</h1>
         <CategoryForm formData={null} />
       </div>
     </div>

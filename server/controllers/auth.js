@@ -92,9 +92,9 @@ function consumeCode(field, makeUpdate) {
   };
 }
 
-const verifyCode = issueCode("verifyChallenge", "Email Verification Code", "verify your account", { isVerified: false });
+const verifyCode = issueCode("verifyChallenge", "Mã xác minh tài khoản", "xác minh tài khoản", { isVerified: false });
 const verifyUser = consumeCode("verifyChallenge", async () => ({ $set: { isVerified: true } }));
-const forgotPassword = issueCode("resetChallenge", "Password Reset Code", "reset your password");
+const forgotPassword = issueCode("resetChallenge", "Mã đặt lại mật khẩu", "đặt lại mật khẩu");
 const resetPassword = consumeCode("resetChallenge", async (password) => ({
   $set: { password: await hashPassword(password) },
   $inc: { sessionVersion: 1 },
@@ -125,7 +125,7 @@ const signup = async (req, res, next) => {
     if (existingUser) {
       return res
         .status(400)
-        .json({ code: 400, status: false, message: "User already exists" });
+        .json({ code: 400, status: false, message: "Email này đã được đăng ký." });
     }
 
     //Hash password
@@ -136,7 +136,7 @@ const signup = async (req, res, next) => {
     await newUser.save();
     res
       .status(201)
-      .json({ code: 201, status: true, message: "User created successfully" });
+      .json({ code: 201, status: true, message: "Đã tạo tài khoản." });
   } catch (error) {
     next(error);
   }
@@ -151,7 +151,7 @@ const signin = async (req, res, next) => {
     if (!user) {
       return res
         .status(400)
-        .json({ code: 400, status: false, message: "Invalid credentials" });
+        .json({ code: 400, status: false, message: "Email hoặc mật khẩu chưa đúng." });
     }
 
     // Check if password is correct
@@ -159,7 +159,7 @@ const signin = async (req, res, next) => {
     if (!isMatch) {
       return res
         .status(400)
-        .json({ code: 400, status: false, message: "Invalid credentials" });
+        .json({ code: 400, status: false, message: "Email hoặc mật khẩu chưa đúng." });
     }
 
     const version = user.sessionVersion ?? 0;
@@ -190,7 +190,7 @@ const signin = async (req, res, next) => {
     return res.json({
       code: 200,
       status: true,
-      message: "Signin successful",
+      message: "Đăng nhập thành công.",
       data: { accessToken, user: publicUser },
     });
   } catch (error) {
@@ -203,12 +203,12 @@ const refresh = async (req, res, next) => {
   const refreshToken = req.cookies.refreshToken;
 
   if (!refreshToken)
-    return res.status(403).json({ message: "Không tìm thấy Refresh Token" });
+    return res.status(403).json({ message: "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." });
 
   const decoded = readSessionToken(refreshToken, process.env.JWT_REFRESH_TOKEN);
   if (!decoded) {
     res.clearCookie("refreshToken", cookieOptions);
-    return res.status(403).json({ message: "Refresh Token không hợp lệ" });
+    return res.status(403).json({ message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại." });
   }
   try {
     const user = await findSessionUser(decoded, "+sessionVersion");
@@ -242,7 +242,7 @@ const changePassword = async (req, res, next) => {
     if (!user) {
       return res
         .status(400)
-        .json({ code: 400, status: false, message: "Invalid user" });
+        .json({ code: 400, status: false, message: "Không tìm thấy tài khoản." });
     }
 
     // Check if current password is correct
@@ -251,7 +251,7 @@ const changePassword = async (req, res, next) => {
       return res.status(400).json({
         code: 400,
         status: false,
-        message: "Current password is incorrect",
+        message: "Mật khẩu hiện tại chưa đúng.",
       });
     }
 
@@ -259,7 +259,7 @@ const changePassword = async (req, res, next) => {
       return res.status(400).json({
         code: 400,
         status: false,
-        message: "New password cannot be the same as the current password",
+        message: "Mật khẩu mới phải khác mật khẩu hiện tại.",
       });
     }
 
@@ -274,7 +274,7 @@ const changePassword = async (req, res, next) => {
     res.json({
       code: 200,
       status: true,
-      message: "Password changed successfully",
+      message: "Đã đổi mật khẩu.",
     });
   } catch (error) {
     next(error);
@@ -288,13 +288,13 @@ const updateProfile = async (req, res, next) => {
 
     const result = await User.db.transaction(async (session) => {
       const user = await User.findById(id).select("name email profilePic role isVerified createdAt updatedAt").session(session);
-      if (!user) throw referenceError(400, "Invalid user");
+      if (!user) throw referenceError(400, "Không tìm thấy tài khoản.");
       const photoChanged = profilePic !== undefined && profilePic !== user.profilePic?.toString();
       const emailChanged = newEmail !== user.email;
       if (newName === user.name && !emailChanged && !photoChanged) return null;
 
       if (emailChanged && await User.exists({ email: newEmail, _id: { $ne: id } }).session(session)) {
-        throw referenceError(400, "Email already exists");
+        throw referenceError(400, "Email này đã được đăng ký.");
       }
       if (photoChanged) {
         await touchFile(profilePic, id, session);
@@ -313,12 +313,12 @@ const updateProfile = async (req, res, next) => {
       delete publicUser.sessionVersion;
       return { publicUser, emailChanged };
     });
-    if (!result) return res.json({ code: 204, status: true, message: "No changes made to the profile" });
+    if (!result) return res.json({ code: 204, status: true, message: "Thông tin cá nhân chưa có thay đổi." });
     if (result.emailChanged) res.clearCookie("refreshToken", cookieOptions);
     res.json({
       code: 200,
       status: true,
-      message: "Profile updated successfully",
+      message: "Đã cập nhật thông tin cá nhân.",
       data: { user: result.publicUser },
     });
   } catch (error) {

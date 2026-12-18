@@ -4,7 +4,7 @@ import { objectIdSchema } from "../utils/checkId.js";
 
 const addCategorySchema = z.object({
   body: z.object({
-    title: z.string().min(1, "Title is required"),
+    title: z.string().min(1, "Vui lòng nhập tiêu đề."),
     desc: z.string(),
   }),
 });
@@ -14,7 +14,7 @@ const updateCategorySchema = z.object({
     id: objectIdSchema,
   }),
   body: z.object({
-    title: z.string().min(1, "Title is required"),
+    title: z.string().min(1, "Vui lòng nhập tiêu đề."),
     desc: z.string(),
   }),
 });

@@ -7,11 +7,12 @@ const vietnamDate = new Intl.DateTimeFormat("en-CA", {
   day: "2-digit",
 });
 
-export async function reserveDailySlot(userId, field, limit) {
+export async function reserveDailySlot(userId, field, limit, { verifiedOnly = false } = {}) {
   const day = vietnamDate.format(new Date());
   const user = await User.findOneAndUpdate(
     {
       _id: userId,
+      ...(verifiedOnly ? { isVerified: true } : {}),
       $or: [{ [`${field}.day`]: { $ne: day } }, { [`${field}.count`]: { $lt: limit } }],
     },
     [{

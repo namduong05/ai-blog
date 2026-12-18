@@ -67,7 +67,7 @@ Trong `server/.env`, đặt `CONNECTION_STRING=mongodb://blog_admin:YOUR_PASSWOR
 
 Compose khởi tạo replica set một nút `blog-rs` để hỗ trợ transaction khi lưu bài và xóa tài nguyên. Nếu đang dùng volume MongoDB từ phiên bản cũ, hãy sao lưu trước, giữ nguyên volume và thông tin đăng nhập rồi chạy lại Compose. Không dùng `down --volumes` khi nâng cấp volume có dữ liệu. URI từ máy host dùng `directConnection=true`; ứng dụng chạy cùng mạng Docker có thể kết nối qua `mongo:27017`. Production cần replica set hoặc cluster có hỗ trợ transaction.
 
-Mỗi tài khoản có thể tạo tối đa 4 bài mỗi ngày theo giờ Việt Nam. Khi lần đầu yêu cầu dùng AI, tài khoản có ít nhất 50 bài viết hiện có sẽ tự mở khóa. Quyền này được lưu trên tài khoản và có hạn mức riêng là 4 lượt gọi AI mỗi ngày.
+Mỗi tài khoản có thể tạo tối đa 4 bài mỗi ngày theo giờ Việt Nam. Tài khoản phải xác minh email và có ít nhất 50 bài viết hiện có để mở khóa AI. Quyền mở khóa được lưu trên tài khoản, nhưng email phải được xác minh tại thời điểm dùng AI. Hạn mức AI là 4 lượt mỗi ngày.
 
 ## Biến môi trường
 

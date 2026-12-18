@@ -2,30 +2,32 @@ import { z } from "zod";
 
 const SignUpSchema = z
   .object({
-    name: z.string().min(1, "Name is required"),
-    email: z.string().email("Invalid email address"),
-    password: z.string().min(6, "Password must be at least 6 characters"),
+    name: z.string().min(1, "Vui lòng nhập họ và tên."),
+    email: z.string().email("Địa chỉ email không hợp lệ."),
+    password: z.string().min(6, "Mật khẩu phải có ít nhất 6 ký tự."),
     confirmPassword: z
       .string()
-      .min(6, "Confirm password must be at least 6 characters"),
+      .min(6, "Mật khẩu xác nhận phải có ít nhất 6 ký tự."),
   })
   .refine((data) => data.password === data.confirmPassword, {
-    error: "Passwords do not match",
+    error: "Mật khẩu xác nhận không khớp.",
     path: ["confirmPassword"],
   });
 
 const SignInSchema = z.object({
-  email: z.string().email("Invalid email address"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  email: z.string().email("Địa chỉ email không hợp lệ."),
+  password: z.string().min(6, "Mật khẩu phải có ít nhất 6 ký tự."),
 });
 
 const categorySchema = z.object({
-  title: z.string().min(1, "Title is required"),
+  title: z.string().min(1, "Vui lòng nhập tiêu đề."),
   desc: z.string().optional(),
 });
 
+export const postCoverTypes = ["image/jpeg", "image/png", "image/gif", "image/webp"];
+
 const postSchema = z.object({
-  title: z.string().min(1, "Title is required"),
+  title: z.string().min(1, "Vui lòng nhập tiêu đề."),
   desc: z.string().optional(),
   file: z
     .any()
@@ -33,45 +35,46 @@ const postSchema = z.object({
     .refine((files) => {
       if (!files || files.length === 0) return true;
 
-      const file = files?.[0];
-      return file.type.startsWith("image/");
-    }, "Must select image file (jpg /jepg ,png ,...)")
+      return postCoverTypes.includes(files[0].type);
+    }, "Chọn ảnh JPG, PNG, GIF hoặc WebP.")
     .refine((files) => {
       if (!files || files.length === 0) return true;
 
       return files[0].size <= 2 * 1024 * 1024;
-    }, "File size limit: 2MB"),
-  category: z.string().min(1, "Category is required"),
+    }, "Ảnh bìa tối đa 2 MB."),
+  category: z.string().min(1, "Vui lòng chọn danh mục."),
 });
 
 const profileSchema = z.object({
-  name: z.string().min(1, "Name is required"),
-  email: z.string().email("Invalid email address"),
+  name: z.string().min(1, "Vui lòng nhập họ và tên."),
+  email: z.string().email("Địa chỉ email không hợp lệ."),
 });
 
 const changePasswordSchema = z
   .object({
     currentPassword: z
       .string()
-      .min(6, "Password must be at least 6 characters"),
-    newPassword: z.string().min(6, "Password must be at least 6 characters"),
+      .min(6, "Mật khẩu phải có ít nhất 6 ký tự."),
+    newPassword: z.string().min(6, "Mật khẩu phải có ít nhất 6 ký tự."),
   })
   .refine((data) => data.currentPassword !== data.newPassword, {
-    error: "Please enter your new password.!",
+    error: "Mật khẩu mới phải khác mật khẩu hiện tại.",
     path: ["newPassword"],
   });
 
+const verificationCode = z.string().regex(/^\d{6}$/, "Mã xác minh phải gồm đúng 6 chữ số.");
+
 const verifyUserSchema = z.object({
-  code: z.string(),
+  code: verificationCode,
 });
 
 const sendCodeSchema = z.object({
-  email: z.string().email("Invalid email address"),
+  email: z.string().email("Địa chỉ email không hợp lệ."),
 });
 
 const resetWithCodeSchema = z.object({
-  code: z.string().length(6, "The verification code must be exactly 6 digits."),
-  newPassword: z.string().min(6, "Password must be at least 6 characters"),
+  code: verificationCode,
+  newPassword: z.string().min(6, "Mật khẩu phải có ít nhất 6 ký tự."),
 });
 
 export {

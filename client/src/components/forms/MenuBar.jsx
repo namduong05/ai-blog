@@ -1,176 +1,82 @@
 import { useEditorState } from "@tiptap/react";
+import {
+  Bold, Italic, Strikethrough, Code, List, ListOrdered, Quote, CodeXml,
+  Minus, CornerDownLeft, Undo2, Redo2, Eraser, Pilcrow,
+} from "lucide-react";
 import { menuBarSelector } from "../../store/menuBarStore.js";
+
+const headingLevels = [1, 2, 3, 4, 5, 6];
+
+const groups = [
+  {
+    label: "Định dạng chữ",
+    commands: [
+      { label: "Đậm", icon: Bold, name: "toggleBold", active: "isBold", enabled: "canBold" },
+      { label: "Nghiêng", icon: Italic, name: "toggleItalic", active: "isItalic", enabled: "canItalic" },
+      { label: "Gạch ngang", icon: Strikethrough, name: "toggleStrike", active: "isStrike", enabled: "canStrike" },
+      { label: "Mã trong dòng", icon: Code, name: "toggleCode", active: "isCode", enabled: "canCode" },
+    ],
+  },
+  {
+    label: "Cấu trúc nội dung",
+    commands: [
+      { label: "Danh sách", icon: List, name: "toggleBulletList", active: "isBulletList" },
+      { label: "Danh sách số", icon: ListOrdered, name: "toggleOrderedList", active: "isOrderedList" },
+      { label: "Trích dẫn", icon: Quote, name: "toggleBlockquote", active: "isBlockquote" },
+      { label: "Khối mã", icon: CodeXml, name: "toggleCodeBlock", active: "isCodeBlock" },
+      { label: "Đường phân cách", icon: Minus, name: "setHorizontalRule" },
+      { label: "Xuống dòng", icon: CornerDownLeft, name: "setHardBreak" },
+    ],
+  },
+  {
+    label: "Lịch sử và định dạng",
+    commands: [
+      { label: "Hoàn tác", icon: Undo2, name: "undo", enabled: "canUndo" },
+      { label: "Làm lại", icon: Redo2, name: "redo", enabled: "canRedo" },
+      { label: "Xóa kiểu chữ", icon: Eraser, name: "unsetAllMarks", enabled: "canClearMarks" },
+      { label: "Về đoạn văn", icon: Pilcrow, name: "clearNodes" },
+    ],
+  },
+];
 
 export const MenuBar = ({ editor }) => {
   const editorState = useEditorState({ editor, selector: menuBarSelector });
+  if (!editorState) return null;
 
-  if (!editor) {
-    return null;
+  const heading = headingLevels.find((level) => editorState[`isHeading${level}`]);
+  const blockType = heading ?? (editorState.isParagraph ? "paragraph" : "");
+
+  function setBlockType(event) {
+    const value = event.target.value;
+    const chain = editor.chain().focus();
+    if (value === "paragraph") chain.setParagraph().run();
+    else chain.setHeading({ level: Number(value) }).run();
   }
 
   return (
-    <div className="control-group">
-      <div className="button-group">
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleBold().run()}
-          disabled={!editorState.canBold}
-          className={editorState.isBold ? "is-active" : ""}
-        >
-          Bold
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleItalic().run()}
-          disabled={!editorState.canItalic}
-          className={editorState.isItalic ? "is-active" : ""}
-        >
-          Italic
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleStrike().run()}
-          disabled={!editorState.canStrike}
-          className={editorState.isStrike ? "is-active" : ""}
-        >
-          Strike
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleCode().run()}
-          disabled={!editorState.canCode}
-          className={editorState.isCode ? "is-active" : ""}
-        >
-          Code
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().unsetAllMarks().run()}
-        >
-          Clear marks
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().clearNodes().run()}
-        >
-          Clear nodes
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().setParagraph().run()}
-          className={editorState.isParagraph ? "is-active" : ""}
-        >
-          Paragraph
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 1 }).run()
-          }
-          className={editorState.isHeading1 ? "is-active" : ""}
-        >
-          H1
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 2 }).run()
-          }
-          className={editorState.isHeading2 ? "is-active" : ""}
-        >
-          H2
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 3 }).run()
-          }
-          className={editorState.isHeading3 ? "is-active" : ""}
-        >
-          H3
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 4 }).run()
-          }
-          className={editorState.isHeading4 ? "is-active" : ""}
-        >
-          H4
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 5 }).run()
-          }
-          className={editorState.isHeading5 ? "is-active" : ""}
-        >
-          H5
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            editor.chain().focus().toggleHeading({ level: 6 }).run()
-          }
-          className={editorState.isHeading6 ? "is-active" : ""}
-        >
-          H6
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleBulletList().run()}
-          className={editorState.isBulletList ? "is-active" : ""}
-        >
-          Bullet list
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleOrderedList().run()}
-          className={editorState.isOrderedList ? "is-active" : ""}
-        >
-          Ordered list
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleCodeBlock().run()}
-          className={editorState.isCodeBlock ? "is-active" : ""}
-        >
-          Code block
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().toggleBlockquote().run()}
-          className={editorState.isBlockquote ? "is-active" : ""}
-        >
-          Blockquote
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().setHorizontalRule().run()}
-        >
-          Horizontal rule
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().setHardBreak().run()}
-        >
-          Hard break
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().undo().run()}
-          disabled={!editorState.canUndo}
-        >
-          Undo
-        </button>
-        <button
-          type="button"
-          onClick={() => editor.chain().focus().redo().run()}
-          disabled={!editorState.canRedo}
-        >
-          Redo
-        </button>
-      </div>
+    <div className="editor-toolbar" role="group" aria-label="Công cụ soạn thảo">
+      <select className="editor-command w-fit" aria-label="Kiểu đoạn văn" value={blockType} onChange={setBlockType}>
+        <option value="" disabled>Kiểu đoạn văn</option>
+        <option value="paragraph">Đoạn văn</option>
+        {headingLevels.map((level) => <option key={level} value={level}>Tiêu đề {level}</option>)}
+      </select>
+      {groups.map(({ label, commands }) => (
+        <div key={label} className="editor-command-group" role="group" aria-label={label}>
+          {commands.map(({ label, icon: Icon, name, active, enabled }) => (
+            <button
+              key={name}
+              type="button"
+              className="editor-command"
+              onClick={() => editor.chain().focus()[name]().run()}
+              aria-pressed={active ? editorState[active] : undefined}
+              disabled={enabled ? !editorState[enabled] : undefined}
+            >
+              <Icon size={16} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
+        </div>
+      ))}
     </div>
   );
 };

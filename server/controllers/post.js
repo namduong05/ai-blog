@@ -27,7 +27,7 @@ const addPost = async (req, res, next) => {
     res.status(201).json({
       code: 201,
       status: true,
-      message: "Post created successfully",
+      message: "Đã tạo bài viết.",
       data: { newPost },
     });
   } catch (error) {
@@ -44,8 +44,8 @@ const updatePost = async (req, res, next) => {
     const cleanDesc = desc === undefined ? undefined : cleanPostHtml(desc);
     const updatedPost = await Post.db.transaction(async (session) => {
       const post = await Post.findById(id).session(session);
-      if (!post) throw referenceError(400, "Post not found");
-      if (userId !== post.updatedBy?.toString()) throw referenceError(403, "Permission denied!");
+      if (!post) throw referenceError(400, "Không tìm thấy bài viết.");
+      if (userId !== post.updatedBy?.toString()) throw referenceError(403, "Bạn không có quyền thao tác với bài viết này.");
       await touchPostReferences(file, category, userId, session);
       if (title) post.title = title;
       if (cleanDesc !== undefined) post.desc = cleanDesc;
@@ -57,7 +57,7 @@ const updatePost = async (req, res, next) => {
     res.status(200).json({
       code: 200,
       status: true,
-      message: "Post updated successfully",
+      message: "Đã cập nhật bài viết.",
       data: { updatedPost },
     });
   } catch (error) {
@@ -75,7 +75,7 @@ const deletePost = async (req, res, next) => {
       return res.status(404).json({
         code: 404,
         status: false,
-        message: "Post not found",
+        message: "Không tìm thấy bài viết.",
       });
     }
 
@@ -83,7 +83,7 @@ const deletePost = async (req, res, next) => {
       return res.status(403).json({
         code: 403,
         status: false,
-        message: "Permission denied!",
+        message: "Bạn không có quyền thao tác với bài viết này.",
       });
     }
 
@@ -92,7 +92,7 @@ const deletePost = async (req, res, next) => {
     res.status(200).json({
       code: 200,
       status: true,
-      message: "Post deleted successfully",
+      message: "Đã xóa bài viết.",
       data: { deletedPost },
     });
   } catch (error) {
@@ -121,7 +121,7 @@ const listPosts = async (req, res, next, onlyMine = false) => {
     res.json({
       code: 200,
       status: true,
-      message: "Posts retrieved successfully",
+      message: "Đã tải danh sách bài viết.",
       data: { posts, totalDocs, totalPages: Math.ceil(totalDocs / size), page, size },
     });
   } catch (error) {
@@ -143,13 +143,13 @@ const getPostById = async (req, res, next) => {
       return res.status(404).json({
         code: 404,
         status: false,
-        message: "Post not found",
+        message: "Không tìm thấy bài viết.",
       });
     }
     res.status(200).json({
       code: 200,
       status: true,
-      message: "Post retrieved successfully",
+      message: "Đã tải bài viết.",
       data: { post },
     });
   } catch (error) {

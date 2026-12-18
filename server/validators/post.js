@@ -3,7 +3,7 @@ import { objectIdSchema } from "../utils/checkId.js";
 
 const addPostValidator = z.object({
   body: z.object({
-    title: z.string().min(1, "Title is required"),
+    title: z.string().min(1, "Vui lòng nhập tiêu đề."),
     desc: z.string().optional(),
     file: objectIdSchema.optional(),
     category: objectIdSchema,
@@ -12,7 +12,7 @@ const addPostValidator = z.object({
 
 const updatePostValidator = z.object({
   body: z.object({
-    title: z.string().min(1, "Title is required"),
+    title: z.string().min(1, "Vui lòng nhập tiêu đề."),
     desc: z.string().optional(),
     file: objectIdSchema.optional(),
     category: objectIdSchema.optional(),

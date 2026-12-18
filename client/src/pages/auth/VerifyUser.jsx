@@ -33,10 +33,10 @@ const VerifyUser = () => {
 
     try {
       const response = await verifyUser(reqBody);
-      toast.success(response?.message || "Verify success!");
+      toast.success(response?.message || "Đã xác minh tài khoản.");
       navigate("/");
     } catch {
-      toast.error(error || "Verify failed!!!");
+      toast.error(error || "Không thể xác minh tài khoản.");
     }
   };
 
@@ -63,48 +63,48 @@ const VerifyUser = () => {
     try {
       const response = await sendCode(reqBody);
       toast.success(
-        response?.message || "The code has been successfully sent!",
+        response?.message || "Nếu tài khoản phù hợp, mã sẽ được gửi qua email.",
       );
     } catch {
-      toast.error(error || "The code delivery failed!!!");
+      toast.error(error || "Không thể gửi mã xác minh.");
       setLoadingSendCode(0);
     }
   };
   return (
-    <div className="w-3/4 mx-auto">
+    <div className="mx-auto max-w-2xl">
       <button
-        onClick={() => navigate(-1)}
-        className="bg-gray-300  rounded-xl p-2 m-2 hover:bg-gray-400 cursor-pointer"
+        onClick={() => navigate("/")}
+        className="button-secondary mb-4 mr-2"
       >
         Trở lại
       </button>
       <button
         onClick={handleSendCode}
         disabled={loadingSendCode !== 0}
-        className="bg-gray-300  rounded-xl p-2 m-2 hover:bg-gray-400 cursor-pointer"
+        className="button-secondary mb-4 mr-2"
       >
         {`Gửi mã${loadingSendCode === 0 ? "" : ` (${loadingSendCode}s)`}`}
       </button>
-      <div className="w-1/2 mx-auto">
-        <h1 className="text-3xl font-bold mb-4 text-center">
+      <div className="form-panel">
+        <h1 className="page-title mb-5">
           Xác minh người dùng
         </h1>
         <form onSubmit={handleSubmit(onSubmit)}>
           <div>
-            <label className="block my-2">Code:</label>
-            <input
+            <label className="field-label" htmlFor="verifyuser-code">Mã xác minh</label>
+            <input id="verifyuser-code"
               type="text"
-              className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413]"
+              className="field"
               {...register("code")}
             />
             {errors.code && (
-              <p className="text-red-500 text-sm mt-1">{errors.code.message}</p>
+              <p className="mt-1 text-sm text-danger">{errors.code.message}</p>
             )}
           </div>
 
           <button
             type="submit"
-            className="bg-[#884413] hover:opacity-85 text-white px-4 py-2 cursor-pointer rounded w-full mt-3"
+            className="button-primary mt-5 w-full"
             disabled={loading}
           >
             {loading ? "Đang xác minh..." : "Xác minh"}

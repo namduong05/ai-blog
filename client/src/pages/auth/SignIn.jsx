@@ -1,3 +1,4 @@
+import PasswordField from "../../components/common/PasswordField";
 import { SignInSchema } from "../../schema";
 import { Link } from "react-router";
 import { useForm } from "react-hook-form";
@@ -8,12 +9,8 @@ import { toast } from "sonner";
 
 const SignIn = () => {
   const signIn = authStore((state) => state.signIn);
-  const user = authStore((state) => state.user);
   const loading = authStore((state) => state.loading);
-  const error = authStore((state) => state.error);
   const navigate = useNavigate();
-
-  console.log(user);
 
   const {
     register,
@@ -28,69 +25,54 @@ const SignIn = () => {
     };
 
     try {
-      const response = await signIn(reqBody);
-      toast.success(response?.message || "Sign in success!");
+      await signIn(reqBody);
+      toast.success("Đã đăng nhập.");
       navigate("/");
-    } catch {
-      toast.error(error || "Sign in failed!!");
+    } catch (error) {
+      toast.error(error.response?.status === 400 ? "Email hoặc mật khẩu chưa đúng." : "Chưa thể đăng nhập. Vui lòng thử lại.");
     }
   };
 
   return (
-    <div className="w-2/3 md:w-1/2 mx-auto h-screen flex flex-col items-center justify-center">
-      <div className="border border-gray-500 rounded-xl px-8 py-4 w-full">
-        <h1 className="text-3xl text-[#884413] font-bold mb-4 text-center border-b border-gray-300 pb-2">
-          Đăng nhập
-        </h1>
-        <form className="min-w-2/3" onSubmit={handleSubmit(onSubmit)}>
-          <div>
-            <label className="block my-2">Email</label>
-            <input
-              type="email"
-              className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413]"
-              placeholder="VD: email@example.com"
-              {...register("email")}
-            />
-            {errors.email && (
-              <p className="text-red-500 text-sm mt-1">
-                {errors.email.message}
-              </p>
-            )}
-          </div>
-          <div>
-            <label className="block my-2">Mật khẩu</label>
-            <input
-              type="password"
-              className="border border-gray-300 rounded px-3 py-2 w-full outline-[#884413]"
-              placeholder="***********"
-              {...register("password")}
-            />
-            {errors.password && (
-              <p className="text-red-500 text-sm mt-1">
-                {errors.password.message}
-              </p>
-            )}
-          </div>
-
-          <Link to="/forgot-password" className="text-[#884413]">
-            Quên mật khẩu?
-          </Link>
-
-          <button
-            type="submit"
-            className="bg-[#884413] hover:opacity-85 text-white px-4 py-2 cursor-pointer rounded w-full mt-3"
-            disabled={loading}
-          >
-            {loading ? "Đang đăng nhập..." : "Đăng nhập"}
-          </button>
-        </form>
-
-        <div className="mt-4 text-center">
-          Bạn chưa có tài khoản?{" "}
-          <Link to="/signup" className="text-[#884413]">
-            Đăng ký ngay
-          </Link>
+    <div className="auth-panel">
+      <h1 className="auth-title">Đăng nhập</h1>
+      <form noValidate onSubmit={handleSubmit(onSubmit)}>
+        <div>
+          <label className="field-label" htmlFor="signin-email">Email</label>
+          <input id="signin-email"
+            type="email"
+            autoComplete="email"
+            className="field"
+            placeholder="email@example.com"
+            {...register("email")}
+          />
+          {errors.email && (
+            <p className="mt-1 text-sm text-danger">
+              {errors.email.message}
+            </p>
+          )}
         </div>
+        <PasswordField id="signin-password" label="Mật khẩu" autoComplete="current-password"
+          registration={register("password")} error={errors.password?.message} />
+
+        <Link to="/forgot-password" className="mt-3 inline-block text-sm font-semibold text-accent underline underline-offset-4">
+          Quên mật khẩu?
+        </Link>
+
+        <button
+          type="submit"
+          className="button-primary mt-5 w-full"
+          disabled={loading}
+        >
+          {loading ? "Đang đăng nhập..." : "Đăng nhập"}
+        </button>
+      </form>
+
+      <div className="mt-5 text-sm text-muted">
+        Bạn chưa có tài khoản?{" "}
+        <Link to="/signup" className="font-semibold text-accent underline underline-offset-4">
+          Đăng ký ngay
+        </Link>
       </div>
     </div>
   );

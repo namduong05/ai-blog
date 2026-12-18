@@ -1,4 +1,5 @@
-import { useNavigate, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
+import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
 import postStore from "../../store/postStore";
 import authStore from "../../store/authStore";
 import { usePost } from "../../hooks/usePost";
@@ -7,91 +8,64 @@ import { formatDateVN } from "../../utils/formatDateVN";
 import { toast } from "sonner";
 import DOMPurify from "isomorphic-dompurify";
 
-const DetailPost = () => {
+export default function DetailPost() {
   const { id } = useParams();
   const navigate = useNavigate();
   const user = authStore((state) => state.user);
-
   const deletePost = postStore((state) => state.deletePost);
   const loading = postStore((state) => state.loading);
-
   const { post, error, missing, retry } = usePost(id);
 
-  const handleDelete = async (id) => {
-    if (confirm("Are you sure you want to delete it?")) {
-      try {
-        const response = await deletePost(id);
-        toast.success(response?.message || "Delete success!");
-        navigate("/posts");
-      } catch (err) {
-        toast.error(err.response?.data?.message || "Delete failed!!!");
-      }
+  const handleDelete = async () => {
+    if (!confirm("Bạn có muốn xóa bài viết này không?")) return;
+    try {
+      await deletePost(id);
+      toast.success("Đã xóa bài viết.");
+      navigate("/posts");
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Không thể xóa bài viết.");
     }
   };
 
   if (!post) return <PostLoadState error={error} missing={missing} retry={retry} />;
+  const mine = user?._id === post.updatedBy?._id;
 
   return (
-    <div>
-      <button
-        onClick={() => navigate(-1)}
-        className="bg-gray-300  rounded-xl p-2 m-2 hover:bg-gray-400 cursor-pointer"
-      >
-        Trở lại
-      </button>
-      {user._id === post.updatedBy?._id && (
-        <>
-          <button
-            onClick={() => navigate(`/posts/update-post/${post._id}`)}
-            className="bg-gray-300 hover:bg-gray-400 rounded-xl p-2 mt-2 mr-2"
-          >
-            Cập nhật bài viết
-          </button>
-          <button
-            onClick={() => handleDelete(post._id)}
-            disabled={loading}
-            className="bg-gray-300 hover:bg-gray-400 rounded-xl p-2 mt-2"
-          >
-            Xóa bài viết
-          </button>
-        </>
-      )}
-
-      <div className="w-3/4 mx-auto">
-        <h2 className="text-3xl text-center font-bold">{post.title}</h2>
-        <div className="mb-4">
-          <p>
-            <strong>Mục: </strong> {post.category?.title}
-          </p>
-          <p>
-            <strong>Thời gian: </strong> {formatDateVN(post.createdAt)}
-          </p>
-          {user._id !== post.updatedBy?._id && (
-            <p>
-              <strong>Tác giả:</strong> {post.updatedBy?.name}
-            </p>
+    <article className="mx-auto max-w-4xl">
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+        <Link to="/posts" className="button-secondary"><ArrowLeft size={16} aria-hidden="true" /> Danh sách bài viết</Link>
+        <div className="flex flex-wrap gap-2">
+          {mine && (
+            <Link to={"/posts/update-post/" + post._id} className="button-secondary">
+              <Pencil size={16} aria-hidden="true" /> Sửa bài
+            </Link>
+          )}
+          {(mine || user?.role === 1) && (
+            <button type="button" className="button-danger" onClick={handleDelete} disabled={loading}>
+              <Trash2 size={16} aria-hidden="true" /> Xóa bài
+            </button>
           )}
         </div>
-
-        <hr />
-
-        {post.file?.url && (
-          <img
-            className="w-full h-136 object-cover rounded-lg my-4"
-            src={post.file?.url}
-            alt={post.title}
-          />
-        )}
-        <div
-          className="prose max-w-none text-gray-800"
-          dangerouslySetInnerHTML={{
-            __html: DOMPurify.sanitize(post?.desc),
-          }}
-        />
-
       </div>
-    </div>
-  );
-};
 
-export default DetailPost;
+      <div className="surface overflow-hidden">
+        {post.file?.url && (
+          <img className="aspect-[2/1] w-full object-cover" src={post.file.url} alt="" />
+        )}
+        <div className="px-5 py-7 sm:px-10 sm:py-10">
+          <header className="mx-auto max-w-[68ch] border-b border-line pb-5">
+            {post.category?.title && <p className="mb-2 text-sm font-semibold text-accent">{post.category.title}</p>}
+            <h1 className="page-title wrap-break-word">{post.title}</h1>
+            <div className="mt-3 flex flex-wrap gap-2 text-sm text-muted">
+              {post.updatedBy?.name && <><span>{post.updatedBy.name}</span><span aria-hidden="true">·</span></>}
+              {post.createdAt && <time dateTime={post.createdAt}>{formatDateVN(post.createdAt)}</time>}
+            </div>
+          </header>
+          <div className="reading-content mx-auto mt-6 max-w-[68ch]" dangerouslySetInnerHTML={{
+            __html: DOMPurify.sanitize(post.desc || ""),
+          }} />
+        </div>
+      </div>
+    </article>
+  );
+}

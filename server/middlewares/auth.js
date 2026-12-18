@@ -6,13 +6,13 @@ const isAuth = async (req, res, next) => {
     return res.status(401).json({
       code: 401,
       status: false,
-      message: "Unauthorized",
+      message: "Vui lòng đăng nhập để tiếp tục.",
     });
   }
   const token = authHeader.substring(7);
   const decoded = readSessionToken(token, process.env.JWT_ACCESS_TOKEN);
   if (!decoded) {
-    return res.status(401).json({ code: 401, status: false, message: "Invalid token" });
+    return res.status(401).json({ code: 401, status: false, message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại." });
   }
   try {
     const user = await findSessionUser(decoded, "role +sessionVersion");
@@ -38,7 +38,7 @@ const isAdmin = (req, res, next) => {
     if (role !== 1) {
       return res
         .status(403)
-        .json({ code: 403, status: false, message: "Permission denined" });
+        .json({ code: 403, status: false, message: "Bạn không có quyền thực hiện thao tác này." });
     }
     if (role === 1) {
       next();
