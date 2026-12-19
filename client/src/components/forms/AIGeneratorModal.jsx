@@ -3,7 +3,7 @@ import { Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import api from "../../api/axios";
 
-export default function AIGeneratorModal({ isOpen, onClose, onApplyContent }) {
+export default function AIGeneratorModal({ isOpen, onClose, onApplyContent, cost, onSettled }) {
   const [topic, setTopic] = useState("");
   const [loading, setLoading] = useState(false);
   const dialog = useRef(null);
@@ -36,6 +36,7 @@ export default function AIGeneratorModal({ isOpen, onClose, onApplyContent }) {
     } finally {
       request.current = null;
       setLoading(false);
+      if (!controller.signal.aborted) onSettled();
     }
   };
 
@@ -46,7 +47,7 @@ export default function AIGeneratorModal({ isOpen, onClose, onApplyContent }) {
         <Sparkles size={21} className="text-accent" aria-hidden="true" /> Trợ lý viết bài AI
       </h2>
       <p className="mt-2 mb-5 text-sm leading-6 text-muted">
-        Mở khóa khi bạn có 50 bài viết. Tối đa 4 lượt tạo nội dung mỗi ngày.
+        Mỗi lượt tạo nội dung dùng {cost} coin. Tối đa 4 lượt mỗi ngày. Nếu AI lỗi, coin sẽ được hoàn lại.
       </p>
       <form onSubmit={handleGenerate}>
         <label className="field-label" htmlFor="ai-topic">Chủ đề bài viết</label>

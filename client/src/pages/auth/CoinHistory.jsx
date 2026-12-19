@@ -9,6 +9,8 @@ const reasons = {
   report_abuse: "Phạt báo cáo cố ý sai",
   post_reward_revoked: "Thu hồi thưởng bài vi phạm",
   post_reward_restored: "Hoàn thưởng bài được khôi phục",
+  ai_generation: "Tạo nội dung bằng AI",
+  ai_refund: "Hoàn coin do tạo nội dung AI thất bại",
 };
 
 export default function CoinHistory() {

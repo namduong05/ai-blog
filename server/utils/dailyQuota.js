@@ -34,9 +34,10 @@ export async function reserveDailySlot(userId, field, limit, { verifiedOnly = fa
   return user ? day : null;
 }
 
-export async function releaseDailySlot(userId, field, day) {
+export async function releaseDailySlot(userId, field, day, session) {
   await User.updateOne(
     { _id: userId, [`${field}.day`]: day, [`${field}.count`]: { $gt: 0 } },
     { $inc: { [`${field}.count`]: -1 } },
+    { session },
   );
 }

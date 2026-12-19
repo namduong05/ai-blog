@@ -91,10 +91,10 @@ const PostForm = ({
           Viết bằng AI
         </button>
       )}
-      {aiAccess?.hasEnoughPosts === false && (
-        <p className="mb-5 text-sm text-muted">cố gắng đạt đủ 50 bài để được tạo bài bằng AI</p>
+      {aiAccess?.verified && !aiAccess.eligible && (
+        <p className="mb-5 text-sm text-muted">Bạn cần {aiAccess.cost} coin để viết bằng AI. Hiện có {aiAccess.balance} coin.</p>
       )}
-      {aiAccess?.hasEnoughPosts && !aiAccess.verified && (
+      {aiAccess && !aiAccess.verified && (
         <p className="mb-5 text-sm text-muted">
           <Link to="/verify-user" className="font-semibold text-accent underline">Xác minh tài khoản</Link> để tạo bài bằng AI.
         </p>
@@ -223,6 +223,8 @@ const PostForm = ({
 
       {aiAccess?.eligible && <AIGeneratorModal
         isOpen={isAiOpen}
+        cost={aiAccess.cost}
+        onSettled={() => setEligibilityAttempt((attempt) => attempt + 1)}
         onClose={() => setIsAiOpen(false)}
         onApplyContent={handleApplyContent}
       />}
