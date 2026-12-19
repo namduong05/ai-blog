@@ -159,29 +159,29 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
       await getAiAccess(aiRequest, res);
       return res.body.data;
     };
-    assert.deepEqual(await eligibility(), { verified: true, hasEnoughPosts: false, eligible: false });
-    await Post.insertMany(Array.from({ length: 47 }, () => ({ title: "Seed", updatedBy: user._id })));
-    await User.updateOne({ _id: user._id }, { isVerified: false });
+    assert.deepEqual(await eligibility(), { verified: true, balance: 0, cost: 250, eligible: false });
+    await User.updateOne({ _id: user._id }, { isVerified: false, coinBalance: 500 });
     const unverified = response();
     await createContentByAI(aiRequest, unverified);
     assert.equal(unverified.statusCode, 403);
-    assert.deepEqual(await eligibility(), { verified: false, hasEnoughPosts: true, eligible: false });
-    assert.equal(await User.exists({ _id: user._id, $or: [{ aiUnlocked: true }, { aiQuota: { $exists: true } }] }), null);
+    assert.deepEqual(await eligibility(), { verified: false, balance: 500, cost: 250, eligible: false });
+    assert.equal(await User.exists({ _id: user._id, aiQuota: { $exists: true } }), null);
     await User.updateOne({ _id: user._id }, { isVerified: true });
-    assert.deepEqual(await eligibility(), { verified: true, hasEnoughPosts: true, eligible: true });
+    assert.deepEqual(await eligibility(), { verified: true, balance: 500, cost: 250, eligible: true });
     for (let i = 0; i < 4; i++) assert.ok(await reserveDailySlot(user._id, "aiQuota", 4));
     const limited = response();
     await createContentByAI(aiRequest, limited);
     assert.equal(limited.statusCode, 429);
-    assert.ok(await User.exists({ _id: user._id, aiUnlocked: true }));
+    assert.equal((await eligibility()).balance, 500);
     await User.updateOne({ _id: user._id }, { isVerified: false });
     const revokedAiAccess = response();
     await createContentByAI(aiRequest, revokedAiAccess);
     assert.equal(revokedAiAccess.statusCode, 403);
-    assert.deepEqual(await eligibility(), { verified: false, hasEnoughPosts: true, eligible: false });
+    assert.deepEqual(await eligibility(), { verified: false, balance: 500, cost: 250, eligible: false });
     await User.updateOne({ _id: user._id }, { isVerified: true });
 
-    await t.test("failed and empty AI responses release only their reserved slot", async () => {
+    await t.test("AI charges a successful turn and refunds failed and empty turns", async () => {
+      const { default: CoinEntry } = await import("../models/CoinEntry.js");
       await User.updateOne({ _id: user._id }, { $unset: { aiQuota: 1 } });
       const success = aiContentHandler(async () => "<p>Draft</p>");
       const upstreamFailure = aiContentHandler(async () => {
@@ -189,12 +189,46 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
       });
       const empty = aiContentHandler(async () => "<p>&nbsp;</p>");
       await success(aiRequest, response());
+      assert.equal((await eligibility()).balance, 250);
       const unavailable = response();
       const noContent = response();
-      await Promise.all([upstreamFailure(aiRequest, unavailable), empty(aiRequest, noContent)]);
+      await upstreamFailure(aiRequest, unavailable);
+      await empty(aiRequest, noContent);
       assert.equal(unavailable.statusCode, 503);
       assert.equal(noContent.statusCode, 502);
       assert.equal((await User.findById(user.id)).aiQuota.count, 1);
+      assert.equal((await eligibility()).balance, 250);
+      assert.equal(await CoinEntry.countDocuments({ user: user.id, reason: "ai_refund", amount: 250 }), 2);
+
+      let finish;
+      let begun;
+      const started = new Promise(resolve => { begun = resolve; });
+      const delayedSuccess = aiContentHandler(() => new Promise(resolve => { finish = resolve; begun(); }));
+      const running = delayedSuccess(aiRequest, response());
+      await Promise.race([started, running]);
+      try {
+        assert.equal(typeof finish, "function");
+        const concurrent = response();
+        await success(aiRequest, concurrent);
+        assert.equal(concurrent.statusCode, 409);
+      } finally {
+        finish?.("<p>Draft</p>");
+        await running;
+      }
+      assert.equal((await eligibility()).balance, 0);
+      assert.equal((await User.findById(user.id)).aiQuota.count, 2);
+
+      const { reserveAiCoins, recoverExpiredAiCoins, settleAiCoins } = await import("../utils/aiCoins.js");
+      await User.updateOne({ _id: user.id }, { $set: { coinBalance: 250 } });
+      const interrupted = await reserveAiCoins(user.id);
+      await recoverExpiredAiCoins();
+      assert.equal((await eligibility()).balance, 0);
+      const future = new Date(Date.now() + 180_000);
+      await Promise.all([recoverExpiredAiCoins(future), recoverExpiredAiCoins(future)]);
+      assert.equal(await settleAiCoins(user.id, interrupted, false), false);
+      assert.equal((await eligibility()).balance, 250);
+      assert.equal((await User.findById(user.id)).aiQuota.count, 2);
+      assert.equal(await CoinEntry.countDocuments({ _id: `ai_refund:${interrupted.id}` }), 1);
     });
 
     const file = await File.create({

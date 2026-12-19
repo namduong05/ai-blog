@@ -42,7 +42,10 @@ const userSchema = new mongoose.Schema(
     verifyChallenge: { type: challengeSchema, select: false },
     resetChallenge: { type: challengeSchema, select: false },
     sessionVersion: { type: Number, default: 0, select: false },
-    aiUnlocked: { type: Boolean, default: false },
+    aiReservation: {
+      type: new mongoose.Schema({ id: String, day: String, expiresAt: Date }, { _id: false }),
+      select: false,
+    },
     coinBalance: { type: Number, default: 0, select: false },
     postQuota: { day: String, count: Number },
     reportQuota: { day: String, count: Number },
@@ -58,6 +61,7 @@ const userSchema = new mongoose.Schema(
 );
 
 userSchema.index({ profilePic: 1 });
+userSchema.index({ "aiReservation.expiresAt": 1 }, { sparse: true });
 
 const User = mongoose.model("User", userSchema);
 
