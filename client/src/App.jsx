@@ -13,6 +13,7 @@ import { useTheme } from "./hooks/useTheme";
 // --- CẤU HÌNH LAZY LOAD CHO CÁC PAGES TRANH CHỦ, PROFILE, PUBLIC ---
 const HomePage = lazy(() => import("./pages/HomePage"));
 const Profile = lazy(() => import("./pages/auth/Profile"));
+const Notifications = lazy(() => import("./pages/auth/Notifications"));
 const ChangePassword = lazy(() => import("./pages/auth/ChangePassword"));
 const VerifyUser = lazy(() => import("./pages/auth/VerifyUser"));
 
@@ -47,6 +48,7 @@ function App() {
             <Route element={<MainLayout theme={theme} />}>
               <Route index element={<HomePage />} />
               <Route path="profile" element={<Profile />} />
+              <Route path="notifications" element={<Notifications />} />
               <Route path="change-password" element={<ChangePassword />} />
               <Route path="verify-user" element={<VerifyUser />} />
 

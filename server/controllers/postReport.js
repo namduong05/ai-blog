@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import Post from "../models/Post.js";
 import PostReport from "../models/PostReport.js";
 import User from "../models/User.js";
 import CoinEntry from "../models/CoinEntry.js";
+import Notification from "../models/Notification.js";
 import { reserveDailySlot } from "../utils/dailyQuota.js";
 
 export async function submitPostReport(req, res) {
@@ -62,6 +64,11 @@ function setVisibility(post, hidden, admin, reason) {
   post.moderatedAt = new Date();
 }
 
+async function notifyModeration(id, recipient, title, message, post, session) {
+  if (!recipient) return;
+  await new Notification({ _id: id, recipient, type: "moderation", title, message, post }).save({ session });
+}
+
 export async function reviewPostReport(req, res) {
   const { reportId } = req.validated.params;
   const { decision, explanation } = req.validated.body;
@@ -81,6 +88,8 @@ export async function reviewPostReport(req, res) {
         post.confirmedReport = report.id;
         setVisibility(post, true, admin, explanation);
         await post.save({ session });
+        await notifyModeration(`violation:${report.id}`, post.updatedBy,
+          "Bài viết bị ẩn do vi phạm", explanation, post._id, session);
         await recordCoins({ id: rewardId, user: report.reporter, post: post.id, reason: "report_reward", amount: 25 }, session);
         const original = await CoinEntry.findById(`post_published:${post.id}`).session(session);
         if (original) {
@@ -103,6 +112,13 @@ export async function reviewPostReport(req, res) {
     report.reviewedBy = admin;
     report.reviewedAt = new Date();
     await report.save({ session });
+    const resultTitle = {
+      accepted: "Báo cáo đã được chấp nhận",
+      dismissed: "Báo cáo đã bị bác",
+      abusive: "Báo cáo bị xác định là cố ý sai",
+    };
+    await notifyModeration(`review:${report.id}`, report.reporter,
+      resultTitle[decision], explanation, undefined, session);
     return [200, "Đã xử lý báo cáo."];
   });
   return res.status(outcome[0]).json({ message: outcome[1] });
@@ -119,6 +135,8 @@ export async function moderatePostVisibility(req, res) {
     if (Boolean(post.moderationHidden) === hidden) return [200, "Bài viết đã ở trạng thái yêu cầu."];
     setVisibility(post, hidden, admin, explanation);
     await post.save({ session });
+    await notifyModeration(`visibility:${randomUUID()}`, post.updatedBy,
+      hidden ? "Bài viết bị ẩn tạm" : "Bài viết đã được khôi phục", explanation, post._id, session);
     if (!hidden) {
       const revoked = await CoinEntry.findById(`post_reward_revoked:${post.id}`).session(session);
       const restoreId = `post_reward_restored:${post.id}`;

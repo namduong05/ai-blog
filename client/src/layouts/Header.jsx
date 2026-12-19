@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router";
-import { LogOut, Menu, Plus, X } from "lucide-react";
+import { Bell, LogOut, Menu, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import authStore from "../store/authStore";
 import Brand from "../components/common/Brand";
@@ -46,6 +46,8 @@ export default function Header({ theme }) {
         </nav>
         <div className="flex shrink-0 items-center gap-2 sm:gap-3">
           <ThemeControl {...theme} />
+          <Link className="icon-button" to="/notifications" aria-label="Thông báo" title="Thông báo"
+            onClick={() => setIsOpen(false)}><Bell size={18} aria-hidden="true" /></Link>
           <Link className="button-primary px-2.5 sm:px-3.5" to="/posts/new-post" aria-label="Viết bài"
             onClick={() => setIsOpen(false)}>
             <Plus size={17} aria-hidden="true" /> <span className="hidden min-[360px]:inline">Viết bài</span>
