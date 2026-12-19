@@ -5,6 +5,7 @@ import Post from "../models/Post.js";
 import PostLike from "../models/PostLike.js";
 import Follow from "../models/Follow.js";
 import Notification from "../models/Notification.js";
+import "../models/ModerationCase.js";
 import { referenceError, touchPostReferences } from "../utils/references.js";
 import { rewardPublishedPost } from "../utils/rewardPost.js";
 
@@ -12,6 +13,9 @@ const addPost = async (req, res, next) => {
   try {
     const { title, desc, file, category } = req.validated.body;
     const userId = req.user.id;
+    if (req.user.postingRestrictedUntil > new Date()) {
+      return res.status(403).json({ message: "Bạn đang bị hạn chế đăng bài do vi phạm Tiêu chuẩn cộng đồng." });
+    }
 
     const cleanDesc = desc === undefined ? undefined : cleanPostHtml(desc);
     const day = await reserveDailySlot(userId, "postQuota", 4);
@@ -87,7 +91,6 @@ const deletePost = async (req, res, next) => {
   try {
     const { id } = req.validated.params;
     const userId = req.user.id;
-    const role = req.user.role;
     const deletedPost = await Post.findById(id).populate("file");
     if (!deletedPost) {
       return res.status(404).json({
@@ -97,7 +100,7 @@ const deletePost = async (req, res, next) => {
       });
     }
 
-    if (userId !== deletedPost.updatedBy.toString() && role !== 1) {
+    if (userId !== String(deletedPost.updatedBy)) {
       return res.status(403).json({
         code: 403,
         status: false,
@@ -163,9 +166,12 @@ const getPostById = async (req, res, next) => {
       $or: [{ moderationHidden: { $ne: true } }, { updatedBy: req.user.id }],
     };
     const post = await Post.findOne({ _id: id, ...visibility })
-      .populate({ path: "updatedBy", select: "name profilePic", populate: { path: "profilePic", select: "url" } })
+      .populate({ path: "updatedBy", select: req.user.role === 1 ? "name profilePic email" : "name profilePic", populate: { path: "profilePic", select: "url" } })
       .populate("file")
-      .populate("category");
+      .populate("category")
+      .populate("moderationCase", req.user.role === 1
+        ? "action status appeal appealedAt openedBy appealDeadline createdAt"
+        : "action status appeal appealedAt appealDeadline createdAt");
     if (!post) {
       return res.status(404).json({
         code: 404,

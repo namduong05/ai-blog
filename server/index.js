@@ -5,6 +5,7 @@ import { initCloudinary } from "./config/cloudinary.js";
 import connectDB from "./config/db.js";
 import mongoose from "mongoose";
 import { recoverExpiredAiCoins } from "./utils/aiCoins.js";
+import Post from "./models/Post.js";
 
 let config;
 try {
@@ -18,6 +19,10 @@ try {
 try {
   const app = createApp(config);
   await connectDB();
+  await Post.updateMany({ reportPriority: true, moderationCase: null }, {
+    $set: { moderationHidden: false, reportPriority: false },
+    $unset: { moderationReason: 1 },
+  }, { timestamps: false });
   let recovering;
   const recover = () => {
     recovering ??= recoverExpiredAiCoins()

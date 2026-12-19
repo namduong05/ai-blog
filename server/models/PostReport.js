@@ -6,6 +6,7 @@ const postReportSchema = new mongoose.Schema({
   reporter: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   reason: { type: String, required: true },
   details: String,
+    priority: { type: Boolean, default: false },
   status: {
     type: String,
     enum: ["pending", "accepted", "dismissed", "abusive"],

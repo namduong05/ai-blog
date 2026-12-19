@@ -11,6 +11,8 @@ import { formatDateVN } from "../../utils/formatDateVN";
 import { toast } from "sonner";
 import DOMPurify from "isomorphic-dompurify";
 import PostReportForm from "./PostReportForm";
+import Modal from "../../components/common/Modal";
+import PostModerationActions from "./PostModerationActions";
 
 function LikeButton({ post, liked }) {
   const [reaction, setReaction] = useState({ liked, likeCount: post.likeCount ?? 0 });
@@ -36,6 +38,7 @@ export default function DetailPost() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { state } = useLocation();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const backTo = state?.postList === "/posts" ? "/posts" : "/";
   const backLabel = backTo === "/" ? "Về trang chủ" : "Về bài viết của tôi";
   const user = authStore((state) => state.user);
@@ -44,7 +47,6 @@ export default function DetailPost() {
   const { post, liked, error, missing, retry } = usePost(id);
 
   const handleDelete = async () => {
-    if (!confirm("Bạn có muốn xóa bài viết này không?")) return;
     try {
       await deletePost(id);
       toast.success("Đã xóa bài viết.");
@@ -62,23 +64,42 @@ export default function DetailPost() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
         <Link to={backTo} className="button-secondary"><ArrowLeft size={16} aria-hidden="true" /> {backLabel}</Link>
         <div className="flex flex-wrap gap-2">
+          {user?.role === 1 && !mine && post.updatedBy?.email && (
+            <a className="button-secondary" href={`mailto:${encodeURIComponent(post.updatedBy.email)}?subject=${encodeURIComponent("Kiểm duyệt bài viết: " + post.title)}`}>
+              Liên hệ tác giả qua email
+            </a>
+          )}
           {!post.moderationHidden && <LikeButton key={post._id} post={post} liked={liked} />}
           {mine && !post.moderationHidden && (
             <Link to={"/posts/update-post/" + post._id} className="button-secondary">
               <Pencil size={16} aria-hidden="true" /> Sửa bài
             </Link>
           )}
-          {(mine || user?.role === 1) && !post.moderationHidden && (
-            <button type="button" className="button-danger" onClick={handleDelete} disabled={loading}>
+          {mine && !post.moderationHidden && (
+            <button type="button" className="button-danger" aria-haspopup="dialog" onClick={() => setConfirmDelete(true)} disabled={loading}>
               <Trash2 size={16} aria-hidden="true" /> Xóa bài
             </button>
           )}
         </div>
       </div>
+      {confirmDelete && <Modal title="Xóa bài viết" titleId="delete-post-title" busy={loading} onClose={() => setConfirmDelete(false)}>
+        <p className="wrap-break-word">Bạn có muốn xóa bài “{post.title}”? Bài đã xóa không thể khôi phục.</p>
+        <div className="mt-5 flex flex-wrap justify-end gap-2">
+          <button type="button" className="button-secondary" disabled={loading} onClick={() => setConfirmDelete(false)}>Hủy</button>
+          <button type="button" className="button-danger" disabled={loading} onClick={handleDelete}>
+            {loading ? "Đang xóa…" : "Xóa bài"}
+          </button>
+        </div>
+      </Modal>}
       {post.moderationHidden && (
-        <p className="surface mb-4 p-4" role="status">Bài viết đang bị ẩn. {post.moderationReason}</p>
+        <div className="surface mb-4 p-4" role="status">
+          <p className="font-semibold">{post.moderationCase?.action === "remove" ? "Bài viết đang chờ xóa." : "Bài viết đang bị ẩn."}</p>
+          {post.moderationReason && <p className="mt-1 whitespace-pre-wrap wrap-break-word text-muted">Lí do: {post.moderationReason}</p>}
+        </div>
       )}
-      {!mine && !post.moderationHidden && (
+      <PostModerationActions key={post._id} post={post} mine={mine} admin={user?.role === 1}
+        onChange={retry} onRemove={() => navigate("/moderation/appeals", { replace: true })} />
+      {!mine && user?.role !== 1 && !post.moderationHidden && (
         <PostReportForm key={post._id} postId={post._id} verified={user?.isVerified} />
       )}
 

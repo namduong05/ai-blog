@@ -5,13 +5,24 @@ import { useNavigate } from "react-router";
 import authStore from "../../store/authStore";
 import { useState, useEffect } from "react";
 import { toast } from "sonner";
+import api from "../../api/axios";
+
+const currentTime = () => Date.now();
+
+function readDeadline(key) {
+  try { return Number(localStorage.getItem(key)) || 0; }
+  catch { return 0; }
+}
 
 const VerifyUser = () => {
   const navigate = useNavigate();
 
-  const [loadingSendCode, setLoadingSendCode] = useState(0);
-
   const user = authStore((state) => state.user);
+  const cooldownKey = `blog:verify-email:${user?._id}`;
+  const [deadline, setDeadline] = useState(() => readDeadline(cooldownKey));
+  const [now, setNow] = useState(currentTime);
+  const [checked, setChecked] = useState(false);
+  const seconds = Math.max(0, Math.ceil((deadline - now) / 1000));
   const sendCode = authStore((state) => state.sendCode);
   const verifyUser = authStore((state) => state.verifyUser);
   const loading = authStore((state) => state.loading);
@@ -41,14 +52,30 @@ const VerifyUser = () => {
   };
 
   useEffect(() => {
-    if (loadingSendCode === 0) return;
+    const controller = new AbortController();
+    api.get("/auth/verification-cooldown", { signal: controller.signal })
+      .then(({ data }) => {
+        if (!controller.signal.aborted && data.retryAfterMs > 0) {
+          setDeadline((current) => Math.max(current, currentTime() + data.retryAfterMs));
+        }
+      })
+      .catch(() => {})
+      .finally(() => { if (!controller.signal.aborted) setChecked(true); });
+    const sync = (event) => {
+      if (event.key === cooldownKey) setDeadline((current) => Math.max(current, readDeadline(cooldownKey)));
+    };
+    window.addEventListener("storage", sync);
+    return () => {
+      controller.abort();
+      window.removeEventListener("storage", sync);
+    };
+  }, [cooldownKey]);
 
-    const idTime = setTimeout(() => {
-      setLoadingSendCode((prev) => prev - 1);
-    }, 1000);
-
-    return () => clearTimeout(idTime);
-  }, [loadingSendCode]);
+  useEffect(() => {
+    if (!seconds) return;
+    const timer = setTimeout(() => setNow(currentTime()), 250);
+    return () => clearTimeout(timer);
+  }, [seconds, now]);
 
   const handleSendCode = async () => {
     if (!user?.email) {
@@ -56,7 +83,12 @@ const VerifyUser = () => {
       return;
     }
 
-    setLoadingSendCode(60);
+    const current = currentTime();
+    if (!checked || loading || user.isVerified || Math.max(deadline, readDeadline(cooldownKey)) > current) return;
+    const until = current + 60_000;
+    setNow(current);
+    setDeadline(until);
+    try { localStorage.setItem(cooldownKey, String(until)); } catch { /* The server still enforces the cooldown. */ }
     const reqBody = {
       email: user?.email,
     };
@@ -65,9 +97,8 @@ const VerifyUser = () => {
       toast.success(
         response?.message || "Nếu tài khoản phù hợp, mã sẽ được gửi qua email.",
       );
-    } catch {
-      toast.error(error || "Không thể gửi mã xác minh.");
-      setLoadingSendCode(0);
+    } catch (err) {
+      toast.error(err.response?.data?.message || "Không thể gửi mã xác minh.");
     }
   };
   return (
@@ -80,10 +111,10 @@ const VerifyUser = () => {
       </button>
       <button
         onClick={handleSendCode}
-        disabled={loadingSendCode !== 0}
+        disabled={!checked || loading || seconds > 0 || user?.isVerified}
         className="button-secondary mb-4 mr-2"
       >
-        {`Gửi mã${loadingSendCode === 0 ? "" : ` (${loadingSendCode}s)`}`}
+        {`Gửi mã${seconds ? ` (${seconds}s)` : ""}`}
       </button>
       <div className="form-panel">
         <h1 className="page-title mb-5">

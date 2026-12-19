@@ -5,6 +5,7 @@ const verificationCode = z.string().regex(/^\d{6}$/, "Mã xác minh phải gồm
 
 const signupSchema = z.object({
   body: z.object({
+    acceptPolicies: z.literal(true, { error: "Bạn cần đồng ý với Chính sách sử dụng và Tiêu chuẩn cộng đồng." }),
     name: z.string().min(1, "Vui lòng nhập họ và tên."),
     email: z
       .string()
@@ -69,12 +70,25 @@ const changePasswordSchema = z.object({
 
 const updateProfileSchema = z.object({
   body: z.object({
-    name: z.string().min(1, "Vui lòng nhập họ và tên."),
+    name: z.string().trim().min(1, "Vui lòng nhập họ và tên.").max(80, "Tên dài tối đa 80 ký tự."),
     email: z
       .string()
       .email("Địa chỉ email không hợp lệ.")
       .min(1, "Vui lòng nhập email."),
     profilePic: objectIdSchema.optional(),
+    gender: z.enum(["", "female", "male", "other"]).optional(),
+    birthDate: z.union([z.literal(""), z.iso.date().refine((value) => value <= new Date().toISOString().slice(0, 10), {
+      message: "Ngày sinh không được ở tương lai.",
+    })]).optional(),
+    bio: z.string().trim().max(500, "Giới thiệu dài tối đa 500 ký tự.").optional(),
+    socialLinks: z.partialRecord(z.enum(["facebook", "instagram", "tiktok", "github", "linkedin"]), z.string().trim().max(250)
+      .refine((value) => {
+        if (!value) return true;
+        try {
+          const url = new URL(value);
+          return ["https:", "http:"].includes(url.protocol) && !url.username && !url.password;
+        } catch { return false; }
+      }, "Đường dẫn mạng xã hội phải bắt đầu bằng http:// hoặc https://.")).optional(),
   }),
 });
 

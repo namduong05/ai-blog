@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import Avatar from "../../components/common/Avatar";
 import api from "../../api/axios";
 import authStore from "../../store/authStore";
+import { isSocialUrl, socialLabels } from "../../utils/profileFields";
 
 export function ProfilePanel({ id, own, editing, onEdit }) {
   const [result, setResult] = useState(null);
@@ -79,12 +80,18 @@ export function ProfilePanel({ id, own, editing, onEdit }) {
           <p className="mt-2 text-sm text-muted">{followers} người theo dõi · Đang theo dõi {following}</p>
         </div>
         {own ? (
-          <button type="button" className="button-secondary ml-auto" aria-expanded={editing}
-            aria-controls="profile-settings" onClick={onEdit}>
-            <Pencil size={15} aria-hidden="true" /> {editing ? "Đóng chỉnh sửa" : "Sửa thông tin"}
+          <button type="button" className="button-secondary ml-auto" aria-haspopup="dialog" aria-expanded={editing} onClick={onEdit}>
+            <Pencil size={15} aria-hidden="true" /> Sửa thông tin
           </button>
         ) : <button className={followed ? "button-secondary" : "button-primary"} aria-pressed={followed} disabled={busy}
           onClick={toggleFollow}>{followed ? "Bỏ theo dõi" : "Theo dõi"}</button>}
+      </div>
+      {user.bio && <p className="mt-4 whitespace-pre-wrap wrap-break-word">{user.bio}</p>}
+      <div className="mt-3 flex flex-wrap gap-2">
+        {Object.entries(socialLabels).map(([key, label]) => {
+          const url = user.socialLinks?.[key];
+          return url && isSocialUrl(url) ? <a key={key} className="button-secondary" href={url} target="_blank" rel="noopener noreferrer">{label}</a> : null;
+        })}
       </div>
       {[["Người theo dõi gần đây", recentFollowers], ["Đang theo dõi gần đây", recentFollowing]].map(([label, people]) => people.length > 0 && (
         <details key={label} className="mt-4">

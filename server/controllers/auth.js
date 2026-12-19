@@ -7,6 +7,7 @@ import { comparePassword, hashPassword } from "../utils/password.js";
 import { generateAccessToken, generateRefreshToken } from "../utils/jwt.js";
 import generateCode from "../utils/generateCode.js";
 import sendEmail from "../utils/sendEmail.js";
+import { accountRestriction, restrictionFields } from "../utils/communityModeration.js";
 
 const cookieOptions = {
   httpOnly: true,
@@ -93,6 +94,12 @@ function consumeCode(field, makeUpdate) {
 }
 
 const verifyCode = issueCode("verifyChallenge", "Mã xác minh tài khoản", "xác minh tài khoản", { isVerified: false });
+const verificationCooldown = async (req, res) => {
+  const user = await User.findById(req.user.id).select("+verifyChallenge").lean();
+  const sentAt = user?.verifyChallenge?.sentAt;
+  res.set("Cache-Control", "no-store");
+  return res.json({ retryAfterMs: sentAt ? Math.max(0, +sentAt + 60_000 - Date.now()) : 0 });
+};
 const verifyUser = consumeCode("verifyChallenge", async () => ({ $set: { isVerified: true } }));
 const forgotPassword = issueCode("resetChallenge", "Mã đặt lại mật khẩu", "đặt lại mật khẩu");
 const resetPassword = consumeCode("resetChallenge", async (password) => ({
@@ -132,7 +139,7 @@ const signup = async (req, res, next) => {
     const hashedPassword = await hashPassword(password);
 
     // Create new user
-    const newUser = new User({ name, email, password: hashedPassword });
+    const newUser = new User({ name, email, password: hashedPassword, policiesAcceptedAt: new Date() });
     await newUser.save();
     res
       .status(201)
@@ -147,7 +154,7 @@ const signin = async (req, res, next) => {
     const { email, password } = req.validated.body;
 
     // Find user by email
-    const user = await User.findOne({ email }).select("+sessionVersion -verificationCode -forgotPasswordCode");
+    const user = await User.findOne({ email }).select("+sessionVersion -verificationCode -forgotPasswordCode " + restrictionFields);
     if (!user) {
       return res
         .status(400)
@@ -162,10 +169,15 @@ const signin = async (req, res, next) => {
         .json({ code: 400, status: false, message: "Email hoặc mật khẩu chưa đúng." });
     }
 
+    const blocked = accountRestriction(user);
+    if (blocked) return res.status(403).json({ message: blocked });
     const version = user.sessionVersion ?? 0;
-    const publicUser = user.toObject();
+    const publicUser = user.toObject({ flattenMaps: true });
     delete publicUser.password;
     delete publicUser.sessionVersion;
+    delete publicUser.accountLockedUntil;
+    delete publicUser.accountLockedPermanently;
+    delete publicUser.postingRestrictedUntil;
 
     // Generate access token
     const accessToken = generateAccessToken({
@@ -211,13 +223,15 @@ const refresh = async (req, res, next) => {
     return res.status(403).json({ message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại." });
   }
   try {
-    const user = await findSessionUser(decoded, "+sessionVersion");
+    const user = await findSessionUser(decoded, "+sessionVersion " + restrictionFields);
     const version = user?.sessionVersion ?? 0;
     if (!user) {
       res.clearCookie("refreshToken", cookieOptions);
       return res.status(403).json({ message: "Phiên đã hết hiệu lực." });
     }
 
+    const blocked = accountRestriction(user);
+    if (blocked) return res.status(403).json({ message: blocked });
     const newAccessToken = generateAccessToken({
       id: user._id,
       name: user.name,
@@ -283,15 +297,15 @@ const changePassword = async (req, res, next) => {
 
 const updateProfile = async (req, res, next) => {
   try {
-    const { name: newName, email: newEmail, profilePic } = req.validated.body;
+    const { name: newName, email: newEmail, profilePic, gender, birthDate, bio, socialLinks } = req.validated.body;
     const id = req.user.id;
 
     const result = await User.db.transaction(async (session) => {
-      const user = await User.findById(id).select("name email profilePic role isVerified createdAt updatedAt").session(session);
+      const user = await User.findById(id).select("name email profilePic role isVerified gender birthDate bio socialLinks createdAt updatedAt").session(session);
       if (!user) throw referenceError(400, "Không tìm thấy tài khoản.");
       const photoChanged = profilePic !== undefined && profilePic !== user.profilePic?.toString();
       const emailChanged = newEmail !== user.email;
-      if (newName === user.name && !emailChanged && !photoChanged) return null;
+      if (emailChanged && user.isVerified) throw referenceError(403, "Email đã xác minh không thể thay đổi.");
 
       if (emailChanged && await User.exists({ email: newEmail, _id: { $ne: id } }).session(session)) {
         throw referenceError(400, "Email này đã được đăng ký.");
@@ -301,6 +315,10 @@ const updateProfile = async (req, res, next) => {
         user.profilePic = profilePic;
       }
       user.name = newName;
+      if (gender !== undefined) user.gender = gender;
+      if (birthDate !== undefined) user.birthDate = birthDate;
+      if (bio !== undefined) user.bio = bio;
+      if (socialLinks !== undefined) user.socialLinks = Object.fromEntries(Object.entries(socialLinks).filter(([, value]) => value));
       if (emailChanged) {
         user.email = newEmail;
         user.isVerified = false;
@@ -309,11 +327,10 @@ const updateProfile = async (req, res, next) => {
         user.$inc("sessionVersion", 1);
       }
       await user.save({ session });
-      const publicUser = user.toObject();
+      const publicUser = user.toObject({ flattenMaps: true });
       delete publicUser.sessionVersion;
       return { publicUser, emailChanged };
     });
-    if (!result) return res.json({ code: 204, status: true, message: "Thông tin cá nhân chưa có thay đổi." });
     if (result.emailChanged) res.clearCookie("refreshToken", cookieOptions);
     res.json({
       code: 200,
@@ -332,6 +349,7 @@ export {
   signin,
   refresh,
   verifyCode,
+  verificationCooldown,
   verifyUser,
   forgotPassword,
   resetPassword,

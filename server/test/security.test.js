@@ -51,6 +51,7 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
   try {
     await t.test("reports reject duplicates and enforce the daily quota", async () => {
       const { moderatePostVisibility, reviewPostReport, submitPostReport } = await import("../controllers/postReport.js");
+      const { decidePostAppeal, openModerationCase, submitPostAppeal } = await import("../controllers/postAppeal.js");
       const { default: CoinEntry } = await import("../models/CoinEntry.js");
       const author = await User.create({ name: "Author", email: "author@example.test", password: "seeded" });
       const reporter = await User.create({
@@ -90,10 +91,13 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
         }, res);
         return res.statusCode;
       }
-      assert.deepEqual(await Promise.all([
+      assert.deepEqual((await Promise.all([
         review(posts[0], "accepted"), review(posts[0], "accepted", secondReporter),
-      ]), [200, 200]);
-      assert.equal(await CoinEntry.countDocuments({ post: posts[0].id, reason: "report_reward", amount: 25 }), 1);
+      ])).sort(), [200, 409]);
+      assert.equal(await CoinEntry.countDocuments({ post: posts[0].id, reason: "report_reward" }), 0);
+      assert.equal(await (await import("../models/PostReport.js")).default.countDocuments({
+        post: posts[0].id, status: "accepted",
+      }), 2);
       assert.equal((await Post.findById(posts[0].id)).moderationHidden, true);
       assert.equal(await review(posts[0], "accepted"), 409);
       assert.equal(await review(posts[1], "dismissed"), 200);
@@ -102,14 +106,86 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
       assert.equal(await CoinEntry.countDocuments({ post: posts[2].id, reason: "report_abuse", amount: -25 }), 1);
       assert.equal((await User.findById(reporter.id).select("+abusiveReportCount")).abusiveReportCount, 1);
 
-      await Promise.all([response(), response()].map((res) => moderatePostVisibility({
+      const prematureRestore = response();
+      await moderatePostVisibility({
         user: { id: admin.id }, validated: {
           params: { id: posts[0].id }, body: { hidden: false, explanation: "Đã khôi phục." },
         },
-      }, res)));
+      }, prematureRestore);
+      assert.equal(prematureRestore.statusCode, 409);
+      await submitPostAppeal({ user: { id: author.id }, validated: {
+        params: { id: posts[0].id }, body: { explanation: "Vui lòng xem xét lại." },
+      } }, response());
+      const decisionRequest = { user: { id: admin.id }, validated: {
+        params: { id: posts[0].id }, body: { decision: "restore", explanation: "Đã khôi phục." },
+      } };
+      await assert.rejects(decidePostAppeal(decisionRequest, response()), { status: 403 });
+      assert.equal((await Post.findById(posts[0].id)).moderationHidden, true);
+      const reviewer = await User.create({ name: "Reviewer", email: "reviewer@example.test", password: "seeded", role: 1 });
+      decisionRequest.user.id = reviewer.id;
+      await decidePostAppeal(decisionRequest, response());
       assert.equal((await Post.findById(posts[0].id)).moderationHidden, false);
       assert.equal((await User.findById(author.id).select("+coinBalance")).coinBalance, 5);
-      assert.equal(await CoinEntry.countDocuments({ post: posts[0].id, reason: "post_reward_restored", amount: 5 }), 1);
+      assert.equal(await CoinEntry.countDocuments({ post: posts[0].id, reason: "post_reward_revoked" }), 0);
+
+      const target = posts[3];
+      const voters = await User.insertMany(Array.from({ length: 4 }, (_, index) => ({
+        name: "Voter", email: `threshold-${index}@example.test`, password: "seeded", isVerified: true,
+      })));
+      for (const voter of voters.slice(0, 3)) assert.equal(await report(target, voter), 201);
+      assert.equal((await Post.findById(target.id)).moderationHidden, false);
+      assert.equal(await report(target, voters[3]), 201);
+      assert.equal((await Post.findById(target.id)).moderationHidden, false);
+      const { default: PostReport } = await import("../models/PostReport.js");
+      assert.equal(await PostReport.countDocuments({ post: target.id, status: "pending" }), 4);
+      const { getPostReportQueue } = await import("../controllers/postReport.js");
+      const queue = Object.assign(response(), { set() {} });
+      await getPostReportQueue({ validated: { query: { status: "pending", page: 1, size: 10 } } }, queue);
+      assert.equal(queue.body.groups.filter((group) => String(group._id) === target.id).length, 1);
+      assert.equal(queue.body.groups[0].reports.length, 4);
+      await reviewPostReport({ user: { id: admin.id }, validated: {
+        params: { reportId: `${target.id}:${voters[0].id}` },
+        body: { decision: "dismissed", explanation: "Đã xem xét nhóm.", abusiveIds: [`${target.id}:${voters[1].id}`] },
+      } }, response());
+      assert.equal(await PostReport.countDocuments({ post: target.id, status: "dismissed" }), 3);
+      assert.equal(await PostReport.countDocuments({ post: target.id, status: "abusive" }), 1);
+      assert.equal(await PostReport.countDocuments({ post: target.id, status: "pending" }), 0);
+      const request = (id, user, body) => ({ user: { id: user.id }, validated: { params: { id }, body } });
+      await openModerationCase(request(target.id, admin, { action: "hide", explanation: "Đã kiểm tra." }), response());
+      await submitPostAppeal(request(target.id, author, { explanation: "Đề nghị xem lại." }), response());
+      await decidePostAppeal(request(target.id, reviewer, { decision: "remove", explanation: "Giữ ẩn." }), response());
+      assert.equal((await Post.findById(target.id)).moderationHidden, true);
+      assert.equal((await User.findById(author.id).select("+coinBalance")).coinBalance, 5);
+
+      const removal = await Post.create({ title: "Removal fixture", updatedBy: author.id });
+      await openModerationCase(request(removal.id, admin, { action: "remove", explanation: "Đề nghị xóa." }), response());
+      const { default: ModerationCase } = await import("../models/ModerationCase.js");
+      const incident = await ModerationCase.findOne({ post: removal.id });
+      assert.ok(Math.abs(+incident.appealDeadline - Date.now() - 14 * 86400000) < 5000);
+      await ModerationCase.updateOne({ _id: incident.id }, { $set: { appealDeadline: new Date(0) } });
+      await assert.rejects(submitPostAppeal(request(removal.id, author, { explanation: "Đã muộn." }), response()), { status: 409 });
+      const remove = (actor) => decidePostAppeal(request(removal.id, actor, { decision: "remove", explanation: "Xác nhận." }), response());
+      await assert.rejects(remove(admin), { status: 403 });
+      assert.ok(await Post.exists({ _id: removal.id }));
+      await remove(reviewer);
+      assert.equal(await Post.exists({ _id: removal.id }), null);
+      assert.equal((await User.findById(author.id).select("+coinBalance")).coinBalance, 0);
+    });
+    await t.test("confirmed violations apply the four account sanction levels", async () => {
+      const { recordConfirmedViolation, accountRestriction, restrictionFields } = await import("../utils/communityModeration.js");
+      const author = await User.create({ name: "Sanction fixture", email: "sanction@example.test", password: "seeded" });
+      const confirm = () => User.db.transaction((session) => recordConfirmedViolation(author.id, session));
+      const read = () => User.findById(author.id).select(restrictionFields);
+      assert.match(await confirm(), /cảnh báo/);
+      assert.equal((await read()).postingRestrictedUntil, undefined);
+      await confirm();
+      assert.ok((await read()).postingRestrictedUntil > new Date());
+      await confirm();
+      assert.equal(accountRestriction(await read()), null);
+      for (let count = 4; count <= 7; count++) await confirm();
+      assert.match(accountRestriction(await read()), /khóa tạm thời/);
+      await confirm();
+      assert.match(accountRestriction(await read()), /khóa vĩnh viễn/);
     });
     await t.test("concurrent duplicate publications receive one coin reward", async () => {
       const { default: CoinEntry } = await import("../models/CoinEntry.js");
@@ -420,8 +496,15 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
           headers: { ...headers, "Content-Type": "application/json" },
           body: JSON.stringify({ name: "Updated test", email: "updated@example.test" }),
         });
-        assert.equal(profileChange.status, 200);
-        const profile = (await profileChange.json()).data.user;
+        assert.equal(profileChange.status, 403);
+        await User.updateOne({ _id: user._id }, { $set: { isVerified: false } });
+        const unverifiedChange = await fetch(base + "/api/v1/auth/update-profile", {
+          method: "PUT",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: JSON.stringify({ name: "Updated test", email: "updated@example.test", bio: "Giới thiệu" }),
+        });
+        assert.equal(unverifiedChange.status, 200);
+        const profile = (await unverifiedChange.json()).data.user;
         assert.equal(profile.email, "updated@example.test");
         assert.equal(profile.isVerified, false);
         assert.equal("sessionVersion" in profile, false);

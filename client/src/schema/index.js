@@ -1,7 +1,9 @@
 import { z } from "zod";
+import { isSocialUrl } from "../utils/profileFields";
 
 const SignUpSchema = z
   .object({
+    acceptPolicies: z.literal(true, { error: "Bạn cần đồng ý với Chính sách sử dụng và Tiêu chuẩn cộng đồng." }),
     name: z.string().min(1, "Vui lòng nhập họ và tên."),
     email: z.string().email("Địa chỉ email không hợp lệ."),
     password: z.string().min(6, "Mật khẩu phải có ít nhất 6 ký tự."),
@@ -46,8 +48,13 @@ const postSchema = z.object({
 });
 
 const profileSchema = z.object({
-  name: z.string().min(1, "Vui lòng nhập họ và tên."),
+  name: z.string().trim().min(1, "Vui lòng nhập họ và tên.").max(80),
   email: z.string().email("Địa chỉ email không hợp lệ."),
+  gender: z.enum(["", "female", "male", "other"]),
+  birthDate: z.union([z.literal(""), z.iso.date()]),
+  bio: z.string().trim().max(500),
+  socialLinks: z.partialRecord(z.enum(["facebook", "instagram", "tiktok", "github", "linkedin"]),
+    z.string().trim().max(250).refine((value) => isSocialUrl(value), "Nhập đường dẫn http:// hoặc https:// hợp lệ.")),
 });
 
 const changePasswordSchema = z
