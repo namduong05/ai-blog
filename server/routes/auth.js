@@ -24,6 +24,7 @@ const authLimit = rateLimit({
 router.post("/signout", authControllers.signout);
 router.get("/coins", isAuth, getCoinHistory);
 router.get("/coins/balance", isAuth, getCoinBalance);
+router.get("/verification-cooldown", isAuth, authControllers.verificationCooldown);
 
 router.post("/signup", authLimit, validate(signupSchema), authControllers.signup);
 

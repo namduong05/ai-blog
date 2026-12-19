@@ -1,4 +1,5 @@
 import { findSessionUser, readSessionToken } from "../utils/session.js";
+import { accountRestriction, restrictionFields } from "../utils/communityModeration.js";
 
 const isAuth = async (req, res, next) => {
   const authHeader = req.headers.authorization;
@@ -15,15 +16,18 @@ const isAuth = async (req, res, next) => {
     return res.status(401).json({ code: 401, status: false, message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại." });
   }
   try {
-    const user = await findSessionUser(decoded, "role +sessionVersion");
+    const user = await findSessionUser(decoded, "role +sessionVersion " + restrictionFields);
     if (!user) {
       return res.status(401).json({ message: "Phiên đã hết hiệu lực." });
     }
+    const blocked = accountRestriction(user);
+    if (blocked) return res.status(403).json({ message: blocked });
     req.user = {
       id: decoded.id,
       name: decoded.name,
       email: decoded.email,
       role: user.role,
+      postingRestrictedUntil: user.postingRestrictedUntil,
     };
     next();
   } catch (error) {

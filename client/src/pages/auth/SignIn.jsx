@@ -1,4 +1,5 @@
 import PasswordField from "../../components/common/PasswordField";
+import PolicyLinks from "../../components/common/PolicyLinks";
 import { SignInSchema } from "../../schema";
 import { Link } from "react-router";
 import { useForm } from "react-hook-form";
@@ -67,6 +68,7 @@ const SignIn = () => {
           {loading ? "Đang đăng nhập..." : "Đăng nhập"}
         </button>
       </form>
+      <div className="mt-4"><PolicyLinks /></div>
 
       <div className="mt-5 text-sm text-muted">
         Bạn chưa có tài khoản?{" "}

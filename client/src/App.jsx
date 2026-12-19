@@ -8,6 +8,8 @@ import PublicRoutes from "./routes/PublicRoutes";
 import MainLayout from "./layouts/MainLayout";
 import PublicLayout from "./layouts/PublicLayout";
 import NotFound from "./pages/NotFound";
+import PolicyLinks from "./components/common/PolicyLinks";
+import CommunityPolicy from "./pages/CommunityPolicy";
 import { useTheme } from "./hooks/useTheme";
 
 // --- CẤU HÌNH LAZY LOAD CHO CÁC PAGES TRANH CHỦ, PROFILE, PUBLIC ---
@@ -34,6 +36,7 @@ const AddPost = lazy(() => import("./pages/post/AddPost"));
 const DetailPost = lazy(() => import("./pages/post/DetailPost"));
 const UpdatePost = lazy(() => import("./pages/post/UpdatePost"));
 const ReportQueue = lazy(() => import("./pages/post/ReportQueue"));
+const AppealQueue = lazy(() => import("./pages/post/AppealQueue"));
 
 function App() {
   const theme = useTheme();
@@ -59,6 +62,7 @@ function App() {
               {/* Categories */}
               <Route element={<ProtectedRoutes adminOnly />}>
                 <Route path="moderation" element={<ReportQueue />} />
+                <Route path="moderation/appeals" element={<AppealQueue />} />
                 <Route path="categories" element={<CategoryList />} />
                 <Route path="categories/new-category" element={<AddCategory />} />
                 <Route path="categories/update-category/:id" element={<UpdateCategory />} />
@@ -82,9 +86,12 @@ function App() {
           </Route>
 
           {/* NotFound Page */}
+          <Route path="/chinh-sach" element={<CommunityPolicy />} />
+          <Route path="/tieu-chuan-cong-dong" element={<CommunityPolicy standards />} />
           <Route path="*" element={<NotFound />} />
         </Routes>
       </Suspense>
+      <footer className="border-t border-line px-3 py-3"><div className="mx-auto max-w-7xl"><PolicyLinks /></div></footer>
     </>
   );
 }

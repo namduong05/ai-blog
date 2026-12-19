@@ -6,10 +6,13 @@ import { useNavigate } from "react-router";
 import authStore from "../../store/authStore";
 import { toast } from "sonner";
 import { ProfilePanel } from "./PeopleProfile";
+import Modal from "../../components/common/Modal";
+import { socialLabels } from "../../utils/profileFields";
 
 const Profile = () => {
   const navigate = useNavigate();
   const [editing, setEditing] = useState(false);
+  const [revision, setRevision] = useState(0);
 
   const user = authStore((state) => state.user);
   const clearSession = authStore((state) => state.clearSession);
@@ -30,25 +33,25 @@ const Profile = () => {
     reset({
       name: user.name || "",
       email: user.email || "",
+      gender: user.gender || "",
+      birthDate: user.birthDate || "",
+      bio: user.bio || "",
+      socialLinks: Object.fromEntries(Object.keys(socialLabels).map((key) => [key, user.socialLinks?.[key] ?? ""])),
     });
-  }, [reset, user]);
+  }, [editing, reset, user]);
 
   const onSubmit = async (data) => {
-    const reqBody = {
-      name: data.name,
-      email: data.email,
-    };
-
     try {
-      const response = await changeProfile(reqBody);
+      const response = await changeProfile({ ...data, email: user.isVerified ? user.email : data.email });
       toast.success(response?.message || "Đã cập nhật thông tin cá nhân.");
       setEditing(false);
-      if (user.email !== data.email) {
+      setRevision((value) => value + 1);
+      if (response.data?.user?.email !== user.email) {
         toast.info("Email đã thay đổi. Vui lòng đăng nhập lại.");
         clearSession();
       }
-    } catch {
-      toast.error(error || "Không thể cập nhật thông tin cá nhân. Vui lòng thử lại.");
+    } catch (err) {
+      toast.error(err.response?.data?.message || error || "Không thể cập nhật thông tin cá nhân. Vui lòng thử lại.");
     }
   };
   return (
@@ -73,18 +76,17 @@ const Profile = () => {
       >
         Đổi mật khẩu
       </button>
-      <ProfilePanel key={user.name} id={user._id} own editing={editing} onEdit={() => setEditing((value) => !value)} />
-      {editing && <div className="form-panel" id="profile-settings">
-        <h2 className="section-title mb-5">Thông tin tài khoản</h2>
-        <form noValidate onSubmit={handleSubmit(onSubmit)}>
+      <ProfilePanel key={revision} id={user._id} own editing={editing} onEdit={() => setEditing(true)} />
+      {editing && <Modal title="Sửa thông tin" titleId="profile-settings" busy={loading} dismissible onClose={() => setEditing(false)}>
+        <form className="space-y-3" onSubmit={handleSubmit(onSubmit)}>
           <div>
-            <label className="field-label" htmlFor="profile-name">Tên</label>
+            <label className="field-label" htmlFor="profile-name">Họ & Tên</label>
             <input id="profile-name"
               type="text"
               className="field"
               placeholder="VD: Nam"
               {...register("name")}
-              disabled={user.role === 1}
+              maxLength={80}
             />
             {errors.name && (
               <p className="mt-1 text-sm text-danger">{errors.name.message}</p>
@@ -97,23 +99,46 @@ const Profile = () => {
               className="field"
               placeholder="email@example.com"
               {...register("email")}
-              disabled={user.role === 1}
+              readOnly={user.isVerified}
             />
+            {user.isVerified && <p className="mt-1 text-sm text-muted">Email đã xác minh và được khóa.</p>}
             {errors.email && (
               <p className="mt-1 text-sm text-danger">
                 {errors.email.message}
               </p>
             )}
           </div>
-          <button
-            type="submit"
-            className="button-primary mt-5 w-full"
-            disabled={loading || user.role === 1}
-          >
-            {loading ? "Đang cập nhật thông tin..." : "Cập nhật"}
-          </button>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="field-label">Giới tính
+              <select className="field" {...register("gender")}>
+                <option value="">Chưa cung cấp</option>
+                <option value="female">Nữ</option>
+                <option value="male">Nam</option>
+                <option value="other">Khác</option>
+              </select>
+            </label>
+            <label className="field-label">Ngày sinh
+              <input className="field" type="date" max={new Date().toISOString().slice(0, 10)} {...register("birthDate")} />
+            </label>
+          </div>
+          <label className="field-label">Giới thiệu
+            <textarea className="field resize-y" rows={3} maxLength={500} {...register("bio")} />
+          </label>
+          <fieldset className="grid gap-3 sm:grid-cols-2">
+            <legend className="mb-2 font-semibold">Mạng xã hội</legend>
+            {Object.entries(socialLabels).map(([key, label]) => (
+              <label className="field-label" key={key}>{label}
+                <input className="field" type="url" placeholder="https://…" maxLength={250} {...register(`socialLinks.${key}`)} />
+                {errors.socialLinks?.[key] && <span className="text-danger">{errors.socialLinks[key].message}</span>}
+              </label>
+            ))}
+          </fieldset>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <button type="button" className="button-secondary" disabled={loading} onClick={() => setEditing(false)}>Hủy</button>
+            <button type="submit" className="button-primary" disabled={loading}>{loading ? "Đang lưu…" : "Lưu thay đổi"}</button>
+          </div>
         </form>
-      </div>}
+      </Modal>}
     </div>
   );
 };

@@ -14,7 +14,7 @@ const target = z.object({ params: z.object({ id: objectIdSchema }) });
 router.use(isAuth);
 router.get("/:id", validate(target), async (req, res) => {
   const id = req.validated.params.id.toLowerCase();
-  const user = await User.findById(id).select("name profilePic").populate("profilePic", "url").lean();
+  const user = await User.findById(id).select("name profilePic bio socialLinks").populate("profilePic", "url").lean();
   if (!user) return res.status(404).json({ message: "Không tìm thấy người dùng." });
   const [followers, following, followed, posts, recentFollowers, recentFollowing] = await Promise.all([
     Follow.countDocuments({ following: id }),

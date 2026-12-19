@@ -24,6 +24,11 @@ const userSchema = new mongoose.Schema(
       required: true,
       minlength: 6,
     },
+    gender: String,
+    birthDate: String,
+    bio: String,
+    policiesAcceptedAt: { type: Date, select: false },
+    socialLinks: { type: Map, of: String },
     //role: 1-admin, 2-user
     role: {
       type: Number,
@@ -50,6 +55,10 @@ const userSchema = new mongoose.Schema(
     postQuota: { day: String, count: Number },
     reportQuota: { day: String, count: Number },
     abusiveReportCount: { type: Number, default: 0, select: false },
+    confirmedViolations: { type: Number, default: 0, select: false },
+    postingRestrictedUntil: { type: Date, select: false },
+    accountLockedUntil: { type: Date, select: false },
+    accountLockedPermanently: { type: Boolean, select: false },
     aiQuota: { day: String, count: Number },
     profilePic: {
       type: mongoose.Schema.Types.ObjectId,

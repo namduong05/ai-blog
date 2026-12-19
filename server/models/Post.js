@@ -22,10 +22,13 @@ const postSchema = new mongoose.Schema(
       ref: "User",
     },
     moderationHidden: { type: Boolean, default: false },
+    reportPriority: { type: Boolean, default: false },
+    reportRevision: { type: Number, default: 0, select: false },
     likeCount: { type: Number, default: 0 },
     moderationReason: String,
     moderatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     moderatedAt: Date,
+    moderationCase: { type: mongoose.Schema.Types.ObjectId, ref: "ModerationCase" },
     confirmedReport: { type: String, select: false },
   },
   {
