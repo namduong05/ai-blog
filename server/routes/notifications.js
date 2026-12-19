@@ -12,6 +12,11 @@ function inboxFilter(userId) {
   return { recipient: userId, type: { $in: ["follow", "following_post", "moderation"] }, _id: { $not: /^review:/ } };
 }
 
+router.get("/unread-count", async (req, res) => {
+  const unread = await Notification.countDocuments({ ...inboxFilter(req.user.id), readAt: null });
+  return res.json({ unread });
+});
+
 router.get("/", async (req, res) => {
   const page = Number(req.query.page ?? 1);
   if (!Number.isSafeInteger(page) || page < 1 || page > 10000) {
