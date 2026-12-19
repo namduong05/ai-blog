@@ -37,7 +37,7 @@ export default function PostCollection({ posts, pending, slow, error, onRetry, r
         ) : !result || posts.length ? (
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3" aria-busy={pending}>
             {!result ? [1, 2, 3].map((key) => <Skeleton key={key} />) : posts.map((post) => (
-              <Link key={post._id} to={`/posts/${post._id}`} className="post-card">
+              <Link key={post._id} to={`/posts/${post._id}`} state={{ postList: mine ? "/posts" : "/" }} className="post-card">
                 <div className="post-cover">
                   {post.file?.url ? <img src={post.file.url} alt="" loading="lazy" decoding="async" /> :
                     <div className="grid h-full place-items-center text-muted"><BookOpen size={42} strokeWidth={1.25} aria-hidden="true" /></div>}

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink } from "react-router";
+import { Link, NavLink, matchPath, useLocation } from "react-router";
 import { Bell, LogOut, Menu, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import authStore from "../store/authStore";
@@ -8,6 +8,9 @@ import ThemeControl from "../components/common/ThemeControl";
 import CoinBalanceLink from "../components/common/CoinBalanceLink";
 
 export default function Header({ theme }) {
+  const { pathname, state } = useLocation();
+  const detail = matchPath("/posts/:id", pathname);
+  const postList = detail && detail.params.id !== "new-post" ? (state?.postList === "/posts" ? "/posts" : "/") : null;
   const [isOpen, setIsOpen] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const user = authStore((state) => state.user);
@@ -30,7 +33,10 @@ export default function Header({ theme }) {
     }
   };
 
-  const navLinks = links.map(([path, label]) => (
+  const navLinks = links.map(([path, label]) => postList && (path === "/" || path === "/posts") ? (
+    <Link key={path} className="nav-item" to={path} aria-current={path === postList ? "location" : undefined}
+      onClick={() => setIsOpen(false)}>{label}</Link>
+  ) : (
     <NavLink key={path} end={path === "/"} className="nav-item" to={path} onClick={() => setIsOpen(false)}>
       {label}
     </NavLink>

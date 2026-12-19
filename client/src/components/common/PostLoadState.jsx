@@ -1,7 +1,7 @@
 import { Link } from "react-router";
 import Skeleton from "./Skeleton";
 
-const PostLoadState = ({ error, missing, retry }) => {
+const PostLoadState = ({ error, missing, retry, backTo = "/posts", backLabel = "Về danh sách bài viết" }) => {
   if (!error) return <Skeleton />;
 
   return (
@@ -13,7 +13,7 @@ const PostLoadState = ({ error, missing, retry }) => {
             Thử lại
           </button>
         )}
-        <Link to="/posts" className="button-secondary">Về danh sách bài viết</Link>
+        <Link to={backTo} className="button-secondary">{backLabel}</Link>
       </div>
     </div>
   );

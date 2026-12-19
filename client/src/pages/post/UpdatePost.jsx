@@ -19,7 +19,7 @@ const UpdatePost = () => {
     try {
       await updatePost(post._id, data, post.file?._id);
       toast.success("Cập nhật bài viết thành công!");
-      navigate(`/posts/${post._id}`);
+      navigate("/posts", { replace: true });
     } catch (err) {
       toast.error(err.response?.data?.message || "Có lỗi khi cập nhật bài viết!");
     }

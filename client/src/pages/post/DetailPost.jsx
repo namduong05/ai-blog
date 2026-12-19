@@ -1,4 +1,4 @@
-import { Link, useNavigate, useParams } from "react-router";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 import { ArrowLeft, Heart, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import api from "../../api/axios";
@@ -35,6 +35,9 @@ function LikeButton({ post, liked }) {
 export default function DetailPost() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { state } = useLocation();
+  const backTo = state?.postList === "/posts" ? "/posts" : "/";
+  const backLabel = backTo === "/" ? "Về trang chủ" : "Về bài viết của tôi";
   const user = authStore((state) => state.user);
   const deletePost = postStore((state) => state.deletePost);
   const loading = postStore((state) => state.loading);
@@ -45,19 +48,19 @@ export default function DetailPost() {
     try {
       await deletePost(id);
       toast.success("Đã xóa bài viết.");
-      navigate("/posts");
+      navigate(backTo);
     } catch (err) {
       toast.error(err.response?.data?.message || "Không thể xóa bài viết.");
     }
   };
 
-  if (!post) return <PostLoadState error={error} missing={missing} retry={retry} />;
+  if (!post) return <PostLoadState error={error} missing={missing} retry={retry} backTo={backTo} backLabel={backLabel} />;
   const mine = user?._id === post.updatedBy?._id;
 
   return (
     <article className="mx-auto max-w-4xl">
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
-        <Link to="/posts" className="button-secondary"><ArrowLeft size={16} aria-hidden="true" /> Danh sách bài viết</Link>
+        <Link to={backTo} className="button-secondary"><ArrowLeft size={16} aria-hidden="true" /> {backLabel}</Link>
         <div className="flex flex-wrap gap-2">
           {!post.moderationHidden && <LikeButton key={post._id} post={post} liked={liked} />}
           {mine && !post.moderationHidden && (
