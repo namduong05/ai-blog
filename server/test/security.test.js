@@ -300,46 +300,30 @@ test("MongoDB enforces quotas, ownership, and one-time recovery", { skip: !db },
         const disallowed = await fetch(base + "/healthz", { headers: { Origin: "https://other.example.test" } });
         assert.equal(disallowed.headers.get("access-control-allow-origin"), null);
 
-        await httpTest.test("refund notifications are private and marking read is repeatable", async () => {
+        await httpTest.test("following notices are private and marking read is repeatable", async () => {
           const path = base + "/api/v1/notifications";
           assert.equal((await fetch(path)).status, 401);
+          const follower = await User.create({ name: "Reader", email: "reader@example.test", password: "seeded" });
+          const followerHeaders = { Authorization: "Bearer " + generateAccessToken({ id: follower.id, version: 0 }) };
+          const followPath = base + "/api/v1/people/" + user.id + "/follow";
+          for (let i = 0; i < 2; i++) {
+            assert.equal((await fetch(followPath, { method: "PUT", headers: followerHeaders })).status, 200);
+          }
           const ownerResponse = await fetch(path, { headers });
           assert.equal(ownerResponse.status, 200);
           const { items, unread } = await ownerResponse.json();
-          assert.equal(unread, 3);
-          assert.equal(items.length, 3);
-          assert.ok(items.every((item) => item.type === "ai_refund"));
+          assert.equal(unread, 1);
+          assert.equal(items.length, 1);
+          assert.equal(items[0].type, "follow");
           const readPath = path + "/" + encodeURIComponent(items[0]._id) + "/read";
-          const stranger = await User.create({ name: "Reader", email: "reader@example.test", password: "seeded" });
-          const strangerHeaders = { Authorization: "Bearer " + generateAccessToken({ id: stranger.id, version: 0 }) };
-          assert.equal((await fetch(readPath, { method: "PATCH", headers: strangerHeaders })).status, 404);
+          assert.equal((await fetch(readPath, { method: "PATCH", headers: followerHeaders })).status, 404);
           const mark = () => fetch(readPath, { method: "PATCH", headers });
           const first = await mark();
           assert.equal(first.status, 200);
           const { readAt } = await first.json();
           assert.ok(readAt);
           assert.equal((await (await mark()).json()).readAt, readAt);
-          assert.equal((await (await fetch(path, { headers })).json()).unread, 2);
-          const admin = await User.create({ name: "Event admin", email: "event-admin@example.test", password: "seeded", role: 1 });
-          const adminHeaders = { Authorization: "Bearer " + generateAccessToken({ id: admin.id, version: 0 }) };
-          const id = randomUUID();
-          const publish = (auth) => fetch(path + "/events", {
-            method: "POST", headers: { ...auth, "Content-Type": "application/json" },
-            body: JSON.stringify({ id, title: "Sự kiện thử", message: "Thông báo thử" }),
-          });
-          assert.equal((await publish(strangerHeaders)).status, 403);
-          assert.equal((await publish(adminHeaders)).status, 201);
-          assert.equal((await publish(adminHeaders)).status, 201);
-          const readEvent = await fetch(path + "/event:" + id + "/read", { method: "PATCH", headers });
-          assert.equal(readEvent.status, 200);
-          const reader = await (await fetch(path, { headers: strangerHeaders })).json();
-          assert.equal(reader.unread, 1);
-          assert.equal(reader.items.length, 1);
-          assert.equal((await fetch(path + "/preferences", {
-            method: "PATCH", headers: { ...strangerHeaders, "Content-Type": "application/json" },
-            body: JSON.stringify({ muted: true }),
-          })).status, 200);
-          assert.equal((await (await fetch(path, { headers: strangerHeaders })).json()).unread, 0);
+          assert.equal((await (await fetch(path, { headers })).json()).unread, 0);
         });
 
         for (const query of ["size=51", "page=0", "page=1&page=2", "category=bad-id", "q=" + "a".repeat(101)]) {

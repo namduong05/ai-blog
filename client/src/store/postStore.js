@@ -13,7 +13,7 @@ const postStore = create((set) => ({
   error: null,
 
   // Post actions
-  getPosts: async (page = 1, q, category, signal) => {
+  getPosts: async (page = 1, q, category, signal, sort) => {
     set({ loading: true, error: null });
     try {
       const response = await api.get("/post", {
@@ -22,6 +22,7 @@ const postStore = create((set) => ({
           page,
           q,
           category,
+          sort,
         },
       });
       if (signal?.aborted) return response.data;

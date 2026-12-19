@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import CoinEntry from "../models/CoinEntry.js";
-import Notification from "../models/Notification.js";
 import User from "../models/User.js";
 import { releaseDailySlot, reserveDailySlot } from "./dailyQuota.js";
 
@@ -41,7 +40,6 @@ export async function settleAiCoins(userId, { id, day }, refund) {
 
     await releaseDailySlot(userId, "aiQuota", day, session);
     await new CoinEntry({ _id: `ai_refund:${id}`, user: userId, amount: aiCoinCost, reason: "ai_refund" }).save({ session });
-    await new Notification({ _id: `ai_refund:${id}`, recipient: userId, type: "ai_refund" }).save({ session });
     return true;
   });
 }

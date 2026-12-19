@@ -67,7 +67,9 @@ Trong `server/.env`, đặt `CONNECTION_STRING=mongodb://blog_admin:YOUR_PASSWOR
 
 Compose khởi tạo replica set một nút `blog-rs` để hỗ trợ transaction khi lưu bài và xóa tài nguyên. Nếu đang dùng volume MongoDB từ phiên bản cũ, hãy sao lưu trước, giữ nguyên volume và thông tin đăng nhập rồi chạy lại Compose. Không dùng `down --volumes` khi nâng cấp volume có dữ liệu. URI từ máy host dùng `directConnection=true`; ứng dụng chạy cùng mạng Docker có thể kết nối qua `mongo:27017`. Production cần replica set hoặc cluster có hỗ trợ transaction.
 
-Mỗi tài khoản có thể tạo tối đa 4 bài mỗi ngày theo giờ Việt Nam. Tài khoản phải xác minh email và có ít nhất 50 bài viết hiện có để mở khóa AI. Quyền mở khóa được lưu trên tài khoản, nhưng email phải được xác minh tại thời điểm dùng AI. Hạn mức AI là 4 lượt mỗi ngày.
+Mỗi tài khoản có thể tạo tối đa 4 bài mỗi ngày theo giờ Việt Nam. Tài khoản đã xác minh cần 250 coin để dùng AI và có tối đa 4 lượt thành công mỗi ngày. Gemini lỗi hoặc trả nội dung rỗng thì hệ thống hoàn coin và lượt trong ngày. Khoản giữ coin hết hạn sau 2 phút được đối soát lúc API khởi động và mỗi 15 giây.
+
+`POST_COIN_REWARDS=true` bật thưởng 5 coin cho bài mới đủ điều kiện của tài khoản đã xác minh. Cờ mặc định tắt, không tính thưởng cho bài cũ. Trang cá nhân có số dư, lịch sử coin, ảnh đại diện và danh sách theo dõi. Hộp thông báo hiển thị lượt theo dõi mới, bài mới từ người đang theo dõi và việc kiểm duyệt bài của mình. Mục Phổ biến trên trang chủ xếp bài theo số lượt thích.
 
 ## Biến môi trường
 
@@ -120,6 +122,7 @@ Chi tiết hơn: xem cấu trúc đã có trong workspace.
 2. Trong `server`, chạy `npm ci --omit=dev` và `npm start` với `NODE_ENV=production`, `PORT` và các biến bảo mật được cấp lúc chạy. Backend chỉ nhận kết nối sau khi MongoDB sẵn sàng.
 3. Trên cùng tên miền HTTPS, chuyển tiếp `/api/` tới Express và giữ nguyên đường dẫn. Nếu có đúng một reverse proxy đứng trước Express và cổng backend chỉ mở cho proxy, đặt `TRUST_PROXY_HOPS=1` để giới hạn tần suất dùng IP khách đúng. Nếu frontend và API dùng hai origin cùng site, đặt `VITE_API_BASE_URL` trước khi build (ví dụ `https://api.example.com/api/v1`) và thêm origin frontend chính xác vào `CLIENT_ORIGINS` trên server. Có thể khai báo nhiều origin bằng dấu phẩy. Refresh cookie hiện dùng `SameSite=Lax` nên cấu hình khác site cần thay đổi cơ chế cookie.
 4. Dùng `GET /healthz` trên backend để kiểm tra readiness. Endpoint trả 200 khi MongoDB đã kết nối và 503 khi chưa sẵn sàng. Lên lịch sao lưu trên máy chủ MongoDB hoặc bật dịch vụ sao lưu của nhà cung cấp và kiểm tra phục hồi trên database riêng.
+5. Trước khi mở cho người dùng, xác nhận HTTPS và proxy trên tên miền thật, cấu hình MongoDB hỗ trợ transaction, kiểm tra phục hồi từ bản sao lưu của môi trường đích và thử luồng OTP, tải ảnh, Gemini với tài khoản dịch vụ sẽ dùng. Nếu mở hệ thống thưởng bài, bật `POST_COIN_REWARDS=true` và xác nhận một bài đủ điều kiện tạo đúng một giao dịch +5 coin.
 
 API liệt kê bài viết và danh mục mặc định trả 10 mục mỗi trang, hỗ trợ tối đa 50 mục mỗi lần. Khi nhiều bản ghi có cùng thời điểm cập nhật, thứ tự được xác định thêm theo ID. Giá trị tìm kiếm được hiểu là văn bản và giới hạn 100 ký tự.
 

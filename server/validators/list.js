@@ -13,6 +13,7 @@ const listQuery = z.object({
 export const categoryListValidator = z.object({ query: listQuery });
 export const postListValidator = z.object({
   query: listQuery.extend({
+    sort: z.enum(["latest", "popular"]).optional(),
     category: z.union([z.literal("").transform(() => undefined), objectIdSchema]).optional(),
   }),
 });

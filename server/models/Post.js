@@ -22,6 +22,7 @@ const postSchema = new mongoose.Schema(
       ref: "User",
     },
     moderationHidden: { type: Boolean, default: false },
+    likeCount: { type: Number, default: 0 },
     moderationReason: String,
     moderatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
     moderatedAt: Date,
@@ -37,6 +38,7 @@ postSchema.index({ updatedBy: 1, updatedAt: -1, _id: -1 });
 postSchema.index({ category: 1, updatedAt: -1, _id: -1 });
 postSchema.index({ updatedBy: 1, category: 1, updatedAt: -1, _id: -1 });
 postSchema.index({ file: 1 });
+postSchema.index({ likeCount: -1, createdAt: -1, _id: -1 });
 
 const Post = mongoose.model("Post", postSchema);
 

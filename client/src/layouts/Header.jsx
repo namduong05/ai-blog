@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import authStore from "../store/authStore";
 import Brand from "../components/common/Brand";
 import ThemeControl from "../components/common/ThemeControl";
+import CoinBalanceLink from "../components/common/CoinBalanceLink";
 
 export default function Header({ theme }) {
   const [isOpen, setIsOpen] = useState(false);
@@ -39,18 +40,19 @@ export default function Header({ theme }) {
     <header className="site-header" onKeyDown={(event) => {
       if (event.key === "Escape") setIsOpen(false);
     }}>
-      <div className="site-bar">
+      <div className="site-bar px-2 min-[400px]:px-4 sm:px-7 [&_.brand>span:last-child]:max-[399px]:hidden">
         <Brand onClick={() => setIsOpen(false)} />
         <nav aria-label="Điều hướng chính" className="hidden items-center gap-1 lg:flex">
           {navLinks}
         </nav>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <ThemeControl {...theme} />
+          {user?._id && <CoinBalanceLink key={user._id} userId={user._id} />}
           <Link className="icon-button" to="/notifications" aria-label="Thông báo" title="Thông báo"
             onClick={() => setIsOpen(false)}><Bell size={18} aria-hidden="true" /></Link>
           <Link className="button-primary px-2.5 sm:px-3.5" to="/posts/new-post" aria-label="Viết bài"
             onClick={() => setIsOpen(false)}>
-            <Plus size={17} aria-hidden="true" /> <span className="hidden min-[360px]:inline">Viết bài</span>
+            <Plus size={17} aria-hidden="true" /> <span className="hidden min-[480px]:inline">Viết bài</span>
           </Link>
           <button type="button" className="icon-button hidden lg:inline-flex" aria-label="Đăng xuất" title="Đăng xuất"
             onClick={handleSignOut} disabled={signingOut}>

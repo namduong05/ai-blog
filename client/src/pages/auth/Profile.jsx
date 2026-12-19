@@ -1,14 +1,15 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { profileSchema } from "../../schema";
 import { useNavigate } from "react-router";
 import authStore from "../../store/authStore";
 import { toast } from "sonner";
-import CoinHistory from "./CoinHistory";
+import { ProfilePanel } from "./PeopleProfile";
 
 const Profile = () => {
   const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
 
   const user = authStore((state) => state.user);
   const clearSession = authStore((state) => state.clearSession);
@@ -36,12 +37,12 @@ const Profile = () => {
     const reqBody = {
       name: data.name,
       email: data.email,
-      profilePic: user.profilePic?._id ?? user.profilePic ?? undefined,
     };
 
     try {
       const response = await changeProfile(reqBody);
       toast.success(response?.message || "Đã cập nhật thông tin cá nhân.");
+      setEditing(false);
       if (user.email !== data.email) {
         toast.info("Email đã thay đổi. Vui lòng đăng nhập lại.");
         clearSession();
@@ -72,8 +73,9 @@ const Profile = () => {
       >
         Đổi mật khẩu
       </button>
-      <div className="form-panel">
-        <h1 className="page-title mb-5">Trang cá nhân</h1>
+      <ProfilePanel key={user.name} id={user._id} own editing={editing} onEdit={() => setEditing((value) => !value)} />
+      {editing && <div className="form-panel" id="profile-settings">
+        <h2 className="section-title mb-5">Thông tin tài khoản</h2>
         <form noValidate onSubmit={handleSubmit(onSubmit)}>
           <div>
             <label className="field-label" htmlFor="profile-name">Tên</label>
@@ -111,8 +113,7 @@ const Profile = () => {
             {loading ? "Đang cập nhật thông tin..." : "Cập nhật"}
           </button>
         </form>
-      </div>
-      <CoinHistory />
+      </div>}
     </div>
   );
 };

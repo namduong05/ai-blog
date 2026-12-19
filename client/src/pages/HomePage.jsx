@@ -20,6 +20,7 @@ const HomePage = () => {
   const [page, setPage] = useState(1);
   const [result, setResult] = useState(null);
   const [reload, setReload] = useState(0);
+  const [sort, setSort] = useState("latest");
 
   useEffect(() => {
     const controller = new AbortController();
@@ -44,10 +45,11 @@ const HomePage = () => {
           debouncedSearch,
           searchByCategory,
           controller.signal,
+          sort,
         ), controller.signal);
         if (controller.signal.aborted) return;
         const pages = response.data.totalPages;
-        setResult({ page, totalPages: pages, filtered: Boolean(debouncedSearch || searchByCategory) });
+        setResult({ page, totalPages: pages, filtered: Boolean(debouncedSearch || searchByCategory), popular: sort === "popular" });
         if (page > Math.max(1, pages)) setPage(Math.max(1, pages));
       } catch {
         // The store exposes request errors for the retry control below.
@@ -55,7 +57,7 @@ const HomePage = () => {
     };
     fetchData();
     return () => controller.abort();
-  }, [getPosts, page, search, debouncedSearch, searchByCategory, reload, track]);
+  }, [getPosts, page, search, debouncedSearch, searchByCategory, reload, sort, track]);
 
   return (
     <>
@@ -75,7 +77,14 @@ const HomePage = () => {
           alt="" />
       </section>
       <section id="bai-viet" className="mt-9 sm:mt-12" aria-labelledby="heading-posts">
-        <h2 id="heading-posts" className="section-title mb-4 sm:mb-5">Bài viết mới nhất</h2>
+        <h2 id="heading-posts" className="section-title mb-4 sm:mb-5">Khám phá bài viết</h2>
+        <div className="mb-4 flex flex-wrap gap-2" role="group" aria-label="Sắp xếp bài viết">
+          {[["latest", "Mới nhất"], ["popular", "Phổ biến"]].map(([value, label]) => (
+            <button type="button" key={value} aria-pressed={sort === value}
+              className={sort === value ? "button-primary" : "button-secondary"}
+              onClick={() => { setSort(value); setPage(1); }}>{label}</button>
+          ))}
+        </div>
         <PostFilters
           search={search} category={searchByCategory} categories={categories} pending={pending}
           onSearch={(value) => { setSearch(value); setPage(1); }}

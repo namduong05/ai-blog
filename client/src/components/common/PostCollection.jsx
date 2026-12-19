@@ -1,5 +1,6 @@
 import { Link } from "react-router";
-import { ArrowUpRight, BookOpen, Search, SlidersHorizontal } from "lucide-react";
+import { ArrowUpRight, BookOpen, Heart, Search, SlidersHorizontal } from "lucide-react";
+import Avatar from "./Avatar";
 import { formatDateVN } from "../../utils/formatDateVN";
 import Skeleton from "./Skeleton";
 import Pagination from "./Pagination";
@@ -50,11 +51,14 @@ export default function PostCollection({ posts, pending, slow, error, onRetry, r
                   <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-muted">
                     {!mine && post.updatedBy?.name && (
                       <>
-                        {post.updatedBy.profilePic?.url && <img src={post.updatedBy.profilePic.url} alt="" loading="lazy" className="size-5 rounded-full object-cover" />}
+                        <Avatar name={post.updatedBy.name} url={post.updatedBy.profilePic?.url} className="size-5" />
                         <span>{post.updatedBy.name}</span><span aria-hidden="true">·</span>
                       </>
                     )}
                     {post.createdAt && <time dateTime={post.createdAt}>{formatDateVN(post.createdAt)}</time>}
+                    <span className="inline-flex items-center gap-1" aria-label={`${post.likeCount ?? 0} lượt thích`}>
+                      <Heart size={13} aria-hidden="true" /> {post.likeCount ?? 0}
+                    </span>
                   </div>
                 </div>
               </Link>
@@ -66,10 +70,10 @@ export default function PostCollection({ posts, pending, slow, error, onRetry, r
               {filtered ? <Search size={22} aria-hidden="true" /> : <BookOpen size={23} aria-hidden="true" />}
             </span>
             <p className="font-editorial text-xl font-semibold">
-              {filtered ? "Không tìm thấy bài phù hợp" : (mine ? "Bạn chưa có bài viết" : "Chưa có bài viết")}
+              {filtered ? "Không tìm thấy bài phù hợp" : result?.popular ? "Chưa có bài viết được thích" : (mine ? "Bạn chưa có bài viết" : "Chưa có bài viết")}
             </p>
-            <p className="mt-1.5 text-sm text-muted">{filtered ? "Thử từ khóa khác hoặc đổi danh mục." : "Bắt đầu bằng bài viết đầu tiên."}</p>
-            {!filtered && <Link to="/posts/new-post" className="button-primary mt-4">Viết bài mới</Link>}
+            {!result?.popular && <p className="mt-1.5 text-sm text-muted">{filtered ? "Thử từ khóa khác hoặc đổi danh mục." : "Bắt đầu bằng bài viết đầu tiên."}</p>}
+            {!filtered && !result?.popular && <Link to="/posts/new-post" className="button-primary mt-4">Viết bài mới</Link>}
           </div>
         )}
         {result && (!error || pending) && (

@@ -7,6 +7,7 @@ import { loadRuntimeConfig } from "./config/runtime.js";
 import * as routes from "./routes/index.js";
 import errorHandler from "./middlewares/errorHandler.js";
 import notificationsRoute from "./routes/notifications.js";
+import socialRoute from "./routes/social.js";
 import notFound from "./routes/notfound.js";
 
 export function createApp({ origins, proxyHops } = loadRuntimeConfig()) {
@@ -29,6 +30,7 @@ export function createApp({ origins, proxyHops } = loadRuntimeConfig()) {
   app.use("/api/v1/post", routes.postRoute);
   app.use("/api/v1/ai", routes.aiRoute);
   app.use("/api/v1/notifications", notificationsRoute);
+  app.use("/api/v1/people", socialRoute);
 
 //not found route
   app.use(notFound);

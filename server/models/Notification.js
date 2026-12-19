@@ -3,7 +3,8 @@ import mongoose from "mongoose";
 const notificationSchema = new mongoose.Schema({
   _id: String,
   recipient: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
-  type: { type: String, enum: ["ai_refund", "moderation", "event"], required: true },
+  type: { type: String, enum: ["follow", "following_post", "moderation"], required: true },
+  actor: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
   title: String,
   message: String,
   post: mongoose.Schema.Types.ObjectId,

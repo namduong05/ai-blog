@@ -50,7 +50,6 @@ const userSchema = new mongoose.Schema(
     postQuota: { day: String, count: Number },
     reportQuota: { day: String, count: Number },
     abusiveReportCount: { type: Number, default: 0, select: false },
-    muteEventNotifications: { type: Boolean, default: false, select: false },
     aiQuota: { day: String, count: Number },
     profilePic: {
       type: mongoose.Schema.Types.ObjectId,

@@ -1,5 +1,8 @@
 import { Link, useNavigate, useParams } from "react-router";
-import { ArrowLeft, Pencil, Trash2 } from "lucide-react";
+import { ArrowLeft, Heart, Pencil, Trash2 } from "lucide-react";
+import { useState } from "react";
+import api from "../../api/axios";
+import Avatar from "../../components/common/Avatar";
 import postStore from "../../store/postStore";
 import authStore from "../../store/authStore";
 import { usePost } from "../../hooks/usePost";
@@ -9,13 +12,33 @@ import { toast } from "sonner";
 import DOMPurify from "isomorphic-dompurify";
 import PostReportForm from "./PostReportForm";
 
+function LikeButton({ post, liked }) {
+  const [reaction, setReaction] = useState({ liked, likeCount: post.likeCount ?? 0 });
+  const [busy, setBusy] = useState(false);
+  async function toggle() {
+    setBusy(true);
+    try {
+      const { data } = await api[reaction.liked ? "delete" : "put"](`/post/${post._id}/like`);
+      setReaction(data);
+    } catch (error) {
+      toast.error(error.response?.data?.message ?? "Không thể cập nhật lượt thích.");
+    } finally { setBusy(false); }
+  }
+  return (
+    <button type="button" className="button-secondary" disabled={busy} aria-pressed={reaction.liked} onClick={toggle}>
+      <Heart size={17} fill={reaction.liked ? "currentColor" : "none"} aria-hidden="true" />
+      {reaction.liked ? "Bỏ thích" : "Thích"} · {reaction.likeCount}
+    </button>
+  );
+}
+
 export default function DetailPost() {
   const { id } = useParams();
   const navigate = useNavigate();
   const user = authStore((state) => state.user);
   const deletePost = postStore((state) => state.deletePost);
   const loading = postStore((state) => state.loading);
-  const { post, error, missing, retry } = usePost(id);
+  const { post, liked, error, missing, retry } = usePost(id);
 
   const handleDelete = async () => {
     if (!confirm("Bạn có muốn xóa bài viết này không?")) return;
@@ -36,6 +59,7 @@ export default function DetailPost() {
       <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
         <Link to="/posts" className="button-secondary"><ArrowLeft size={16} aria-hidden="true" /> Danh sách bài viết</Link>
         <div className="flex flex-wrap gap-2">
+          {!post.moderationHidden && <LikeButton key={post._id} post={post} liked={liked} />}
           {mine && !post.moderationHidden && (
             <Link to={"/posts/update-post/" + post._id} className="button-secondary">
               <Pencil size={16} aria-hidden="true" /> Sửa bài
@@ -63,8 +87,11 @@ export default function DetailPost() {
           <header className="mx-auto max-w-[68ch] border-b border-line pb-5">
             {post.category?.title && <p className="mb-2 text-sm font-semibold text-accent">{post.category.title}</p>}
             <h1 className="page-title wrap-break-word">{post.title}</h1>
-            <div className="mt-3 flex flex-wrap gap-2 text-sm text-muted">
-              {post.updatedBy?.name && <><span>{post.updatedBy.name}</span><span aria-hidden="true">·</span></>}
+            <div className="mt-3 flex flex-wrap items-center gap-2 text-sm text-muted">
+              {post.updatedBy?.name && <Link className="inline-flex items-center gap-2 underline" to={mine ? "/profile" : `/people/${post.updatedBy._id}`}>
+                <Avatar name={post.updatedBy.name} url={post.updatedBy.profilePic?.url} className="size-7" />
+                {post.updatedBy.name}
+              </Link>}
               {post.createdAt && <time dateTime={post.createdAt}>{formatDateVN(post.createdAt)}</time>}
             </div>
           </header>

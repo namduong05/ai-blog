@@ -112,13 +112,10 @@ export async function reviewPostReport(req, res) {
     report.reviewedBy = admin;
     report.reviewedAt = new Date();
     await report.save({ session });
-    const resultTitle = {
-      accepted: "Báo cáo đã được chấp nhận",
-      dismissed: "Báo cáo đã bị bác",
-      abusive: "Báo cáo bị xác định là cố ý sai",
-    };
-    await notifyModeration(`review:${report.id}`, report.reporter,
-      resultTitle[decision], explanation, undefined, session);
+    if (decision !== "accepted") {
+      await notifyModeration(`owner_review:${report.id}`, post?.updatedBy,
+        "Đã xem xét bài viết của bạn", "Quản trị viên không xác nhận vi phạm trong báo cáo này.", post?._id, session);
+    }
     return [200, "Đã xử lý báo cáo."];
   });
   return res.status(outcome[0]).json({ message: outcome[1] });
