@@ -40,6 +40,8 @@ router.get("/reports", isAuth, isAdmin, validate(queueValidator), getPostReportQ
 router.patch("/reports/:reportId", isAuth, isAdmin, validate(reviewValidator), reviewPostReport);
 router.patch("/:id/moderation", isAuth, isAdmin, validate(visibilityValidator), moderatePostVisibility);
 router.post("/:id/reports", isAuth, validate(postReportValidator), submitPostReport);
+router.put("/:id/like", isAuth, validate(idPostValidator), postControllers.setPostLike);
+router.delete("/:id/like", isAuth, validate(idPostValidator), postControllers.setPostLike);
 
 router.post("/", isAuth, validate(addPostValidator), postControllers.addPost);
 

@@ -224,7 +224,10 @@ const PostForm = ({
       {aiAccess?.eligible && <AIGeneratorModal
         isOpen={isAiOpen}
         cost={aiAccess.cost}
-        onSettled={() => setEligibilityAttempt((attempt) => attempt + 1)}
+        onSettled={() => {
+          setEligibilityAttempt((attempt) => attempt + 1);
+          window.dispatchEvent(new Event("coin-balance-changed"));
+        }}
         onClose={() => setIsAiOpen(false)}
         onApplyContent={handleApplyContent}
       />}

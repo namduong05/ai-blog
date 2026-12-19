@@ -32,8 +32,8 @@ export default function CoinHistory() {
   }, [page, retry]);
 
   return (
-    <section className="form-panel mt-5" aria-labelledby="coin-title" aria-busy={!current}>
-      <h2 id="coin-title" className="section-title mb-3">Số dư và lịch sử coin</h2>
+    <section className="form-panel mx-auto max-w-2xl" aria-labelledby="coin-title" aria-busy={!current}>
+      <h1 id="coin-title" className="page-title mb-3">Lịch sử coin</h1>
       {!current && <p role="status">Đang tải giao dịch…</p>}
       {current?.failed && (
         <div role="alert">

@@ -9,7 +9,7 @@ export function usePost(id) {
     const controller = new AbortController();
     api.get(`/post/${encodeURIComponent(id)}`, { signal: controller.signal })
       .then(({ data }) => {
-        if (!controller.signal.aborted) setResult({ id, attempt, post: data.data.post });
+        if (!controller.signal.aborted) setResult({ id, attempt, post: data.data.post, liked: data.data.liked });
       })
       .catch((error) => {
         if (controller.signal.aborted) return;

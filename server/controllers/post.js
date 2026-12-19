@@ -2,6 +2,9 @@ import { literalSearch } from "../utils/search.js";
 import { cleanPostHtml } from "../utils/cleanPostHtml.js";
 import { reserveDailySlot, releaseDailySlot } from "../utils/dailyQuota.js";
 import Post from "../models/Post.js";
+import PostLike from "../models/PostLike.js";
+import Follow from "../models/Follow.js";
+import Notification from "../models/Notification.js";
 import { referenceError, touchPostReferences } from "../utils/references.js";
 import { rewardPublishedPost } from "../utils/rewardPost.js";
 
@@ -20,6 +23,17 @@ const addPost = async (req, res, next) => {
         const post = new Post({ title, desc: cleanDesc, file, category, updatedBy: userId });
         await post.save({ session });
         await rewardPublishedPost(post, session);
+        const recipients = await Follow.find({ following: userId }).select("follower").session(session).lean();
+        if (recipients.length) {
+          await Notification.insertMany(recipients.map(({ follower }) => ({
+            _id: `following_post:${post.id}:${follower}`,
+            recipient: follower,
+            type: "following_post",
+            title: "Người bạn theo dõi vừa đăng bài",
+            actor: userId,
+            post: post._id,
+          })), { session });
+        }
         return post;
       });
     } catch (error) {
@@ -91,7 +105,11 @@ const deletePost = async (req, res, next) => {
       });
     }
 
-    const removed = await Post.findOneAndDelete({ _id: id, moderationHidden: { $ne: true } });
+    const removed = await Post.db.transaction(async (session) => {
+      const post = await Post.findOneAndDelete({ _id: id, moderationHidden: { $ne: true } }, { session });
+      if (post) await PostLike.deleteMany({ post: id }, { session });
+      return post;
+    });
     if (!removed) return res.status(409).json({ message: "Không thể xóa bài đang bị ẩn để kiểm duyệt." });
 
     res.status(200).json({
@@ -107,13 +125,14 @@ const deletePost = async (req, res, next) => {
 
 const listPosts = async (req, res, next, onlyMine = false) => {
   try {
-    const { q, size, page, category } = req.validated.query;
+    const { q, size, page, category, sort } = req.validated.query;
     const filter = onlyMine ? { updatedBy: req.user.id } : { moderationHidden: { $ne: true } };
     if (q) filter.title = literalSearch(q);
     if (category) filter.category = category;
+    if (sort === "popular") filter.likeCount = { $gt: 0 };
 
     const query = Post.find(filter, { desc: 0 })
-      .sort({ updatedAt: -1, _id: -1 })
+      .sort(sort === "popular" ? { likeCount: -1, createdAt: -1, _id: -1 } : { updatedAt: -1, _id: -1 })
       .skip((page - 1) * size)
       .limit(size)
       .populate("file", "url")
@@ -144,7 +163,7 @@ const getPostById = async (req, res, next) => {
       $or: [{ moderationHidden: { $ne: true } }, { updatedBy: req.user.id }],
     };
     const post = await Post.findOne({ _id: id, ...visibility })
-      .populate("updatedBy", "name")
+      .populate({ path: "updatedBy", select: "name profilePic", populate: { path: "profilePic", select: "url" } })
       .populate("file")
       .populate("category");
     if (!post) {
@@ -158,7 +177,7 @@ const getPostById = async (req, res, next) => {
       code: 200,
       status: true,
       message: "Đã tải bài viết.",
-      data: { post },
+      data: { post, liked: Boolean(await PostLike.exists({ _id: post.id + ":" + req.user.id })) },
     });
   } catch (error) {
     next(error);
@@ -166,3 +185,24 @@ const getPostById = async (req, res, next) => {
 };
 
 export { addPost, updatePost, deletePost, getPosts, getMyPosts, getPostById };
+
+export async function setPostLike(req, res) {
+  const id = req.validated.params.id.toLowerCase();
+  const _id = id + ":" + req.user.id;
+  const liked = req.method === "PUT";
+  const count = await Post.db.transaction(async (session) => {
+    const post = await Post.findOne({ _id: id, moderationHidden: { $ne: true } }).session(session);
+    if (!post) return null;
+    const result = liked
+      ? await PostLike.updateOne({ _id }, { $setOnInsert: { post: id } }, { upsert: true, session })
+      : await PostLike.deleteOne({ _id }, { session });
+    const delta = liked ? result.upsertedCount : -result.deletedCount;
+    if (delta) {
+      post.$inc("likeCount", delta);
+      await post.save({ session, timestamps: false });
+    }
+    return post.likeCount;
+  });
+  if (count === null) return res.status(404).json({ message: "Không tìm thấy bài viết." });
+  return res.json({ liked, likeCount: count });
+}
