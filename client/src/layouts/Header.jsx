@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, matchPath, useLocation } from "react-router";
-import { Bell, LogOut, Menu, Plus, X } from "lucide-react";
+import { LogOut, Menu, Plus, X } from "lucide-react";
+import NotificationBell from "../components/common/NotificationBell";
 import { toast } from "sonner";
 import authStore from "../store/authStore";
 import Brand from "../components/common/Brand";
@@ -54,8 +55,7 @@ export default function Header({ theme }) {
         <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
           <ThemeControl {...theme} />
           {user?._id && <CoinBalanceLink key={user._id} userId={user._id} />}
-          <Link className="icon-button" to="/notifications" aria-label="Thông báo" title="Thông báo"
-            onClick={() => setIsOpen(false)}><Bell size={18} aria-hidden="true" /></Link>
+          <NotificationBell key={user?._id} onClick={() => setIsOpen(false)} />
           <Link className="button-primary px-2.5 sm:px-3.5" to="/posts/new-post" aria-label="Viết bài"
             onClick={() => setIsOpen(false)}>
             <Plus size={17} aria-hidden="true" /> <span className="hidden min-[480px]:inline">Viết bài</span>

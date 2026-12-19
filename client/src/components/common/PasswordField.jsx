@@ -12,7 +12,7 @@ export default function PasswordField({ id, label, autoComplete, registration, e
           {...registration}
           id={id}
           type={visible ? "text" : "password"}
-          className="field pr-12"
+          className="field pr-12 [&::-ms-reveal]:hidden"
           autoComplete={autoComplete}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? id + "-error" : undefined}

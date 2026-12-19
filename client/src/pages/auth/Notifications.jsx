@@ -24,6 +24,7 @@ export default function Notifications() {
     setBusy(true);
     try {
       await api.patch(path);
+      window.dispatchEvent(new Event("notification-read"));
       reload();
     } catch {
       toast.error("Không thể cập nhật thông báo. Vui lòng thử lại.");
